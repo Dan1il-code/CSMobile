@@ -5,6 +5,7 @@ import math
 
 from direct.gui.DirectGui import DirectButton, DirectFrame
 from direct.gui.OnscreenText import OnscreenText
+from direct.gui.OnscreenImage import OnscreenImage
 from panda3d.core import AmbientLight, CardMaker, DirectionalLight, PointLight, TextNode, Vec4, WindowProperties
 
 from engine.dtge import DTGEApplication, DTGEConfig
@@ -34,6 +35,7 @@ class CSMobileScene(DTGEApplication):
         self._build_environment()
         self.character = self._build_character()
         self._build_interface()
+        self._build_logo()
         self.taskMgr.add(self._animate_scene, "csmobile-menu-animation")
         self.menu_root.hide()
         for item in self.menu_ui:
@@ -282,6 +284,22 @@ class CSMobileScene(DTGEApplication):
         self.menu_ui.extend([play, profile, collection])
         self._label("CSMOBILE  |  INDEPENDENT PROJECT", (-1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1))
         self._label("DTGE 0.2  |  PANDA3D", (1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1), TextNode.ARight)
+
+    def _build_logo(self):
+        logo_path = self.assets.path("logo.png")
+        if not logo_path.is_file():
+            return
+        try:
+            logo = OnscreenImage(
+                image=str(logo_path),
+                pos=(-1.02, 0, 0.63),
+                scale=(0.19, 1, 0.19),
+                parent=self.aspect2d,
+            )
+            logo.setTransparency(True)
+            self.menu_ui.append(logo)
+        except Exception as exc:
+            print("CSMobile logo could not be loaded:", exc)
 
     def _show_notice(self, message):
         self._label(message, (-0.15, -0.72), 0.025, (0.96, 0.80, 0.48, 1), TextNode.ACenter)
