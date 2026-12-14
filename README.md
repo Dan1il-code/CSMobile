@@ -120,6 +120,7 @@ blender --background --python tools/create_character_blender.py
 - **Project creator** — project direction, design decisions, development and testing.
 - [**RalseiFan67**](https://github.com/RalseiFan67) — team contributor; development.
 - **ChatGPT (OpenAI)** — AI-assisted coding, debugging, architecture suggestions, and documentation.
+- **Claude (Antropic) (Added by [**RalseiFan67**](https://github.com/RalseiFan67))** - AI-assisted coding.
 
 ## Team workflow
 
