@@ -91,18 +91,23 @@ class CSMobileScene(DTGEApplication):
 
             self.intro_texture = movie
             self.intro_card = card
-            self.intro_started_at = self.elapsed_time
 
-            # Panda3D uses a separate sound load for video audio. If the
-            # soundtrack cannot be opened, the video still plays silently.
+            # Start the MovieTexture explicitly. Audio decoding is optional:
+            # an unsupported MP4 audio stream must never prevent the picture
+            # from appearing.
             sound = self.audio.load_sound("intro.mp4")
             self.intro_sound = sound
             if sound is not None:
-                movie.synchronizeTo(sound)
-                if not self.audio.play(sound, volume=1.0, loop=False):
-                    movie.play()
-            else:
-                movie.play()
+                try:
+                    movie.synchronizeTo(sound)
+                    self.audio.play(sound, volume=1.0, loop=False)
+                except Exception as audio_exc:
+                    print("CSMobile intro audio unavailable; continuing silently:", audio_exc)
+                    self.audio.unload(sound)
+                    self.intro_sound = None
+
+            movie.play()
+            self.intro_started_at = self.elapsed_time
 
             self.intro_skip_button = DirectButton(
                 parent=self.aspect2d,
