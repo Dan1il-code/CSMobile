@@ -143,8 +143,8 @@ class CSMobileScene(DTGEApplication):
         self.menu_ui.append(panel)
         self._label("CSMOBILE", (-1.22, 0.88), 0.075, (0.96, 0.72, 0.36, 1))
         self._label("DTGE  /  MOBILE ARENA", (-1.215, 0.81), 0.025, (0.68, 0.77, 0.82, 1))
-        self._label("READY FOR THE NEXT ROUND", (-1.22, 0.23), 0.043, (0.96, 0.97, 0.98, 1))
-        self._label("ORIGINAL TRAINING ARENA", (-1.21, 0.16), 0.022, (0.68, 0.76, 0.79, 1))
+        self._label("ENTER THE TRAINING ARENA", (-1.22, 0.23), 0.043, (0.96, 0.97, 0.98, 1))
+        self._label("FIRST-PERSON EXPERIENCE  /  DTGE 0.2", (-1.21, 0.16), 0.022, (0.68, 0.76, 0.79, 1))
         self._label("MAIN MENU", (-1.20, -0.015), 0.021, (0.86, 0.65, 0.34, 1))
         button_common = {
             "scale": 1,
@@ -165,7 +165,7 @@ class CSMobileScene(DTGEApplication):
         collection = DirectButton(text="COLLECTION", pos=(-0.91, 0, -0.45), command=self._show_notice, extraArgs=["Collection screen is planned."], **button_common)
         self.menu_ui.extend([play, profile, collection])
         self._label("CSMOBILE  |  INDEPENDENT PROJECT", (-1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1))
-        self._label("DTGE 0.1  |  PANDA3D", (1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1), TextNode.ARight)
+        self._label("DTGE 0.2  |  PANDA3D", (1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1), TextNode.ARight)
 
     def _show_notice(self, message):
         self._label(message, (-0.15, -0.72), 0.025, (0.96, 0.80, 0.48, 1), TextNode.ACenter)
