@@ -11,7 +11,7 @@ class DTGEAudioManager:
     def __init__(self, loader, assets) -> None:
         self.loader = loader
         self.assets = assets
-        self._sounds: set[Any] = set()
+        self._sounds: list[Any] = []
 
     def load_sound(self, relative_path: str | Path):
         path = self.assets.path(relative_path)
@@ -22,7 +22,8 @@ class DTGEAudioManager:
         except Exception:
             return None
         if sound is not None:
-            self._sounds.add(sound)
+            if sound not in self._sounds:
+                self._sounds.append(sound)
         return sound
 
     def play(self, sound, volume: float = 1.0, loop: bool = False) -> bool:
@@ -49,7 +50,8 @@ class DTGEAudioManager:
 
     def unload(self, sound) -> None:
         self.stop(sound)
-        self._sounds.discard(sound)
+        if sound in self._sounds:
+            self._sounds.remove(sound)
 
     def destroy(self) -> None:
         self.stop_all()
