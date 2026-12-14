@@ -87,4 +87,35 @@
   $("#modeInfoButton").addEventListener("click", () => notify("Игровые режимы будут добавлены позже."));
   $("#mapInfoButton").addEventListener("click", () => notify("Карты пока представлены концепцией интерфейса."));
   loadProfile();
+
+  async function runBootSequence() {
+    const screen = $("#bootScreen");
+    const bar = $("#bootProgress");
+    const percent = $("#bootPercent");
+    const status = $("#bootStatus");
+    if (!screen || !bar || !percent || !status) return;
+    const setProgress = (value, label) => {
+      bar.style.width = value + "%";
+      percent.textContent = value + "%";
+      status.textContent = label;
+    };
+    setProgress(18, "ЗАГРУЗКА ИНТЕРФЕЙСА");
+    await new Promise(resolve => setTimeout(resolve, 220));
+    setProgress(48, "ПРОВЕРКА PYTHON RUNTIME");
+    try {
+      const response = await fetch("/api/status", { cache: "no-store" });
+      if (!response.ok) throw new Error("Runtime unavailable");
+      const runtime = await response.json();
+      setProgress(76, "DTGE RUNTIME " + (runtime.dtge || "READY"));
+    } catch {
+      setProgress(76, "ПОДГОТОВКА ЛОКАЛЬНОГО КЛИЕНТА");
+    }
+    await new Promise(resolve => setTimeout(resolve, 280));
+    setProgress(100, "ГОТОВО");
+    await new Promise(resolve => setTimeout(resolve, 300));
+    screen.classList.add("is-hidden");
+    window.setTimeout(() => screen.remove(), 650);
+  }
+  if (document.readyState === "complete") runBootSequence();
+  else window.addEventListener("load", runBootSequence, { once: true });
 })();
