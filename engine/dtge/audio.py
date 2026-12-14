@@ -18,7 +18,7 @@ class DTGEAudioManager:
         if not path.is_file():
             return None
         try:
-            sound = self.loader.loadSfx(str(path))
+            sound = self.loader.loadSfx(self.assets.panda_path(relative_path))
         except Exception:
             return None
         if sound is not None:
