@@ -367,10 +367,10 @@ class CSMobileGame:
         # Right pad: aim controls and abstract pulse action.
         right_x = aspect - 0.31
         self._text("LOOK", (right_x, -0.48), 0.018, self.COLORS["muted"], TextNode.ACenter)
-        self._button("UP", (right_x, 0, pad_y + 0.15), 0.16, 0.10, lambda: self._look(0, -self.LOOK_STEP))
+        self._button("UP", (right_x, 0, pad_y + 0.15), 0.16, 0.10, lambda: self._look(0, self.LOOK_STEP))
         self._button("LEFT", (right_x - 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(-self.LOOK_STEP, 0))
         self._button("RIGHT", (right_x + 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(self.LOOK_STEP, 0))
-        self._button("DOWN", (right_x, 0, pad_y - 0.15), 0.16, 0.10, lambda: self._look(0, self.LOOK_STEP))
+        self._button("DOWN", (right_x, 0, pad_y - 0.15), 0.16, 0.10, lambda: self._look(0, -self.LOOK_STEP))
         self._button("PULSE", (0, 0, -0.88), 0.32, 0.12, self._fire, accent=True)
 
         self.status_text = self._text(
@@ -498,7 +498,7 @@ class CSMobileGame:
         if yaw_axis or pitch_axis:
             self.camera_controller.rotate(
                 yaw_axis * 110.0 * dt,
-                -pitch_axis * 85.0 * dt,
+                pitch_axis * 85.0 * dt,
             )
         self.camera_controller.update_presentation(dt)
 
