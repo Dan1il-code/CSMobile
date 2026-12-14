@@ -754,7 +754,7 @@ class CSMobileGame:
             self._open_pause_panel()
 
     def _open_pause_panel(self) -> None:
-        if self.pause_panel if hasattr(self, "pause_panel") else False:
+        if getattr(self, "pause_panel", None) is not None:
             return
         self.paused = True
         self.keys.clear()
