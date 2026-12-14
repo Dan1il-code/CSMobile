@@ -1,0 +1,38 @@
+from setuptools import setup
+
+PRC_DATA = """
+load-display pandagles2
+aux-display pandagles
+notify-level info
+framebuffer-srgb true
+"""
+
+setup(
+    name="CSMobile",
+    version="0.2.0",
+    options={
+        "build_apps": {
+            "application_id": "com.dan1ilcode.csmobile",
+            "android_version_code": 2,
+            "platforms": ["android"],
+            "android_abis": ["arm64-v8a"],
+            "android_min_sdk_version": 23,
+            "android_target_sdk_version": 35,
+            "gui_apps": {
+                "csmobile": "engine/scene.py",
+            },
+            "plugins": [
+                "pandagles2",
+                "pandagles",
+                "p3openal_audio",
+            ],
+            "include_patterns": [
+                "web/*.html",
+                "web/*.css",
+                "web/*.js",
+            ],
+            "extra_prc_data": PRC_DATA,
+        },
+    },
+    classifiers=["Topic :: Games/Entertainment"],
+)
