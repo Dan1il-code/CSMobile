@@ -68,7 +68,9 @@ class CSMobileScene(DTGEApplication):
         node.setPos(*pos)
         node.setScale(*scale)
         node.setHpr(*hpr)
+        node.setTextureOff(1)
         node.setColor(*color)
+        node.setTwoSided(True)
         return node
 
     def _sphere(self, parent, name, pos, scale, color):
@@ -77,7 +79,9 @@ class CSMobileScene(DTGEApplication):
         node.reparentTo(parent)
         node.setPos(*pos)
         node.setScale(*scale)
+        node.setTextureOff(1)
         node.setColor(*color)
+        node.setTwoSided(True)
         return node
 
     def _build_environment(self):
@@ -160,7 +164,7 @@ class CSMobileScene(DTGEApplication):
         collection = DirectButton(text="COLLECTION", pos=(-0.91, 0, -0.45), command=self._show_notice, extraArgs=["Collection screen is planned."], **button_common)
         self.menu_ui.extend([play, profile, collection])
         self._label("CSMOBILE  |  INDEPENDENT PROJECT", (-1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1))
-        self._label("DTGE 0.1  •  PANDA3D", (1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1), TextNode.ARight)
+        self._label("DTGE 0.1  |  PANDA3D", (1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1), TextNode.ARight)
 
     def _show_notice(self, message):
         self._label(message, (-0.15, -0.72), 0.025, (0.96, 0.80, 0.48, 1), TextNode.ACenter)
