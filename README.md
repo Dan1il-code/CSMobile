@@ -114,3 +114,8 @@ blender --background --python tools/create_character_blender.py
 - `assets/characters/csmobile_hero.glb` — экспорт модели, рига и анимации в glTF Binary.
 
 Это генератор исходника модели: бинарные `.blend` и `.glb` появятся после запуска Blender и пока не лежат в репозитории. Перед подключением GLB к Android-сцене нужно проверить импортёр glTF и производительность на целевом устройстве.
+
+## Contributors
+
+- **Project creator** — project direction and development.
+- **ChatGPT (OpenAI)** — AI-assisted coding, debugging, and architecture suggestions.
