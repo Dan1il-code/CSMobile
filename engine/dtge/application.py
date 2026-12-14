@@ -10,8 +10,11 @@ from direct.showbase.ShowBaseGlobal import globalClock
 from panda3d.core import WindowProperties
 
 from .assets import AssetManager
+from .audio import DTGEAudioManager
 from .clock import DTGEClock
+from .graphics import DTGEGraphicsSettings
 from .input import DTGEInput
+from .scenes import DTGESceneManager
 
 
 @dataclass(frozen=True)
@@ -27,7 +30,7 @@ class DTGEApplication(ShowBase):
     """Common Panda3D runtime used by CSMobile and future DTGE projects."""
 
     ENGINE_NAME = "DTGE"
-    ENGINE_VERSION = "0.2.0"
+    ENGINE_VERSION = "0.3.0"
 
     def __init__(self, config: DTGEConfig | None = None) -> None:
         self.dtge_config = config or DTGEConfig()
@@ -40,12 +43,15 @@ class DTGEApplication(ShowBase):
             self.win.requestProperties(window_properties)
 
         self.setBackgroundColor(*self.dtge_config.background)
-        self.setFrameRateMeter(self.dtge_config.show_frame_rate)
-
         self.project_root = Path(__file__).resolve().parents[2]
         self.assets = AssetManager(self.project_root)
         self.clock = DTGEClock(self.dtge_config.max_frame_delta)
         self.input = DTGEInput(self)
+        self.audio = DTGEAudioManager(self.loader, self.assets)
+        self.scenes = DTGESceneManager(self.render)
+        self.graphics = DTGEGraphicsSettings(show_fps=self.dtge_config.show_frame_rate)
+        self.graphics.apply(self)
+
         self.elapsed_time = 0.0
         self.delta_time = 0.0
         self.fps = 0.0
@@ -71,8 +77,10 @@ class DTGEApplication(ShowBase):
         return task.cont
 
     def destroy(self) -> None:
-        """Release DTGE input and callbacks before destroying Panda3D."""
+        """Release DTGE systems before destroying Panda3D."""
         self.input.destroy()
+        self.audio.destroy()
+        self.scenes.clear()
         self._dtge_update_callbacks.clear()
         self.taskMgr.remove("dtge-runtime-tick")
         super().destroy()
