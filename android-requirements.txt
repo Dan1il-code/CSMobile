@@ -1,0 +1,2 @@
+--find-links android_wheels
+panda3d==1.11.0
