@@ -10,6 +10,7 @@ import random
 from typing import Any
 
 from direct.gui.DirectGui import DirectButton, DirectFrame
+from direct.gui import DirectGuiGlobals as DGG
 from direct.gui.OnscreenText import OnscreenText
 from panda3d.core import (
     AmbientLight,
@@ -69,6 +70,9 @@ class CSMobileGame:
         self.world = CollisionWorld(half_extent=self.ARENA_SIZE, player_radius=0.34)
         self._active_keys: list[tuple[str, str]] = []
         self._action_keys: list[str] = []
+        self._look_dragging = False
+        self._last_look_pointer = None
+        self.look_sensitivity = 150.0
 
         self._build_world()
         self._build_lighting()
@@ -399,10 +403,26 @@ class CSMobileGame:
 
         # Right pad: aim controls and abstract pulse action.
         right_x = aspect - 0.31
-        self._text("LOOK", (right_x, -0.48), 0.018, self.COLORS["muted"], TextNode.ACenter)
+        self._text("LOOK / DRAG TO TURN", (right_x, -0.48), 0.018, self.COLORS["muted"], TextNode.ACenter)
+
+        # Drag on the open upper-right area to look around; the lower D-pad
+        # remains available for discrete taps.
+        self.look_drag_area = DirectFrame(
+            parent=self.app.aspect2d,
+            frameColor=(0, 0, 0, 0),
+            frameSize=(0.04, aspect - 0.04, -0.34, 0.72),
+            pos=(0, 0, 0),
+            relief=0,
+        )
+        self.look_drag_area.setTransparency(True)
+        self.look_drag_area.bind(DGG.B1PRESS, self._begin_look_drag)
+        self.look_drag_area.bind(DGG.B1RELEASE, self._end_look_drag)
+        self.ui.append(self.look_drag_area)
+        self.app.taskMgr.add(self._update_look_drag, "csmobile-look-drag")
+
         self._button("UP", (right_x, 0, pad_y + 0.15), 0.16, 0.10, lambda: self._look(0, self.LOOK_STEP))
-        self._button("LEFT", (right_x - 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(-self.LOOK_STEP, 0))
-        self._button("RIGHT", (right_x + 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(self.LOOK_STEP, 0))
+        self._button("LEFT", (right_x - 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(self.LOOK_STEP, 0))
+        self._button("RIGHT", (right_x + 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(-self.LOOK_STEP, 0))
         self._button("DOWN", (right_x, 0, pad_y - 0.15), 0.16, 0.10, lambda: self._look(0, -self.LOOK_STEP))
         self._button("PULSE", (0, 0, -0.88), 0.32, 0.12, self._fire, accent=True)
 
@@ -421,6 +441,36 @@ class CSMobileGame:
         if self.paused or self.destroyed:
             return
         self.camera_controller.rotate(yaw, pitch)
+
+    def _begin_look_drag(self, _event=None) -> None:
+        if self.paused or self.destroyed:
+            return
+        self._look_dragging = True
+        self._last_look_pointer = None
+
+    def _end_look_drag(self, _event=None) -> None:
+        self._look_dragging = False
+        self._last_look_pointer = None
+
+    def _update_look_drag(self, task):
+        if self.destroyed:
+            return task.done
+        if not self._look_dragging or self.paused:
+            return task.cont
+        watcher = self.app.mouseWatcherNode
+        if not watcher.hasMouse():
+            self._last_look_pointer = None
+            return task.cont
+        pointer = watcher.getMouse()
+        current = (float(pointer.x), float(pointer.y))
+        if self._last_look_pointer is not None:
+            dx = current[0] - self._last_look_pointer[0]
+            dy = current[1] - self._last_look_pointer[1]
+            scale = self.look_sensitivity * min(max(self.app.delta_time, 0.0), 0.05)
+            # Positive Panda3D heading turns left, so dragging right is negative.
+            self.camera_controller.rotate(-dx * scale, dy * scale)
+        self._last_look_pointer = current
+        return task.cont
 
     # ==================================================================
     # Pulse/target arcade interactions
@@ -630,6 +680,8 @@ class CSMobileGame:
         self.paused = True
 
         self.app.taskMgr.remove("csmobile-fps-update")
+        self.app.taskMgr.remove("csmobile-look-drag")
+        self._end_look_drag()
         for task_name in tuple(self.respawn_tasks):
             self.app.taskMgr.remove(task_name)
         self.respawn_tasks.clear()
