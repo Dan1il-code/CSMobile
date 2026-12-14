@@ -40,7 +40,7 @@ class CSMobileHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/status":
-            self._json(200, {"ok": True, "project": "CSMobile", "python": sys.version.split()[0]})
+            self._json(200, {"ok": True, "project": "CSMobile", "python": sys.version.split()[0], "dtge": "0.1.0"})
             return
         if path == "/":
             self.path = "/index.html"
