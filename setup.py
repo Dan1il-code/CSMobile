@@ -20,8 +20,10 @@ setup(
             "android_min_sdk_version": 23,
             "android_target_sdk_version": 35,
             "gui_apps": {
-                "csmobile": "engine/scene.py",
+                "csmobile": "main.py",
             },
+            "log_filename": "$USER_APPDATA/CSMobile/output.log",
+            "log_append": False,
             "plugins": [
                 "pandagles2",
                 "pandagles",
