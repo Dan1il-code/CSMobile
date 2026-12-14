@@ -117,5 +117,14 @@ blender --background --python tools/create_character_blender.py
 
 ## Contributors
 
-- **Project creator** — project direction and development.
-- **ChatGPT (OpenAI)** — AI-assisted coding, debugging, and architecture suggestions.
+- **Project creator** — project direction, design decisions, and development.
+- [**RalseiFan67**](https://github.com/RalseiFan67) — team contributor; development and testing.
+- **ChatGPT (OpenAI)** — AI-assisted coding, debugging, architecture suggestions, and documentation.
+
+## Team workflow
+
+- Discuss larger changes before implementation.
+- Develop substantial features in separate branches.
+- Submit changes through Pull Requests for review.
+- Keep `main` stable; merge changes after review and testing.
+- Test the game after integrating changes, especially before preparing an Android build.
