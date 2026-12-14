@@ -147,10 +147,11 @@ class CSMobileScene(DTGEApplication):
         self._label("ORIGINAL TRAINING ARENA", (-1.21, 0.16), 0.022, (0.68, 0.76, 0.79, 1))
         self._label("MAIN MENU", (-1.20, -0.015), 0.021, (0.86, 0.65, 0.34, 1))
         button_common = {
-            "scale": 0.039,
+            "scale": 1,
+            "text_scale": 0.042,
             "text_fg": (0.94, 0.95, 0.95, 1),
             "text_pos": (0, -0.012),
-            "frameSize": (-0.25, 0.25, -0.052, 0.052),
+            "frameSize": (-0.21, 0.21, -0.055, 0.055),
             "frameColor": (0.10, 0.16, 0.19, 0.98),
             "relief": 1,
             "pressEffect": True,
