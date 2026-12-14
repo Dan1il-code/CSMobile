@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101619">
+  <meta name="description" content="CSMobile — мобильный тактический шутер, находящийся в разработке.">
+  <title>CSMobile — Главное меню</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="CSMobile — главная">
+        <span class="brand-mark">CS</span><span class="brand-name">MOBILE</span>
+        <span class="brand-edition">TACTICAL</span>
+      </a>
+      <button class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Открыть меню" aria-expanded="false">☰</button>
+      <nav class="main-nav" id="mainNav" aria-label="Главная навигация">
+        <button class="nav-item active" data-page="home">ГЛАВНАЯ</button>
+        <button class="nav-item" data-page="inventory">СНАРЯЖЕНИЕ</button>
+        <button class="nav-item" data-page="agents">АГЕНТЫ</button>
+        <button class="nav-item" data-page="news">НОВОСТИ</button>
+      </nav>
+      <button class="profile" id="profileButton" aria-label="Изменить профиль">
+        <span class="profile-avatar" id="profileAvatar">P</span>
+        <span class="profile-copy"><b id="profileName">PLAYER</b><small>ЛОКАЛЬНЫЙ ПРОФИЛЬ</small></span>
+        <span class="profile-chevron">⌄</span>
+      </button>
+    </header>
+
+    <main>
+      <section class="page active" id="page-home">
+        <div class="hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="status-dot"></span> МОБИЛЬНЫЙ ТАКТИЧЕСКИЙ ШУТЕР</div>
+            <h1>ТВОЯ<br><span>КОМАНДА.</span><br>ТВОЙ РАУНД.</h1>
+            <p class="hero-description">Собирай снаряжение, выбирай сторону и готовься к тактическим матчам. Проект находится в активной разработке.</p>
+            <div class="hero-actions">
+              <button class="primary-button" id="playButton"><span class="play-icon">▶</span> ИГРАТЬ</button>
+              <button class="secondary-button" data-page="news">О ПРОЕКТЕ <span>↗</span></button>
+            </div>
+            <div class="hero-footnote"><span class="pulse"></span> ЛОКАЛЬНЫЙ РЕЖИМ <i></i> ПОДГОТОВКА</div>
+          </div>
+          <div class="hero-art" aria-label="Абстрактная иллюстрация бойца">
+            <div class="art-grid"></div>
+            <div class="art-ring ring-one"></div><div class="art-ring ring-two"></div>
+            <div class="soldier-silhouette">
+              <div class="soldier-back"></div><div class="soldier-body"></div>
+              <div class="soldier-head"></div><div class="soldier-helmet"></div>
+              <div class="soldier-gear"></div><div class="soldier-rifle"></div>
+            </div>
+            <div class="art-label"><b>FIELD OPERATIVE</b><span>CSM // 001</span></div>
+            <div class="art-index">01 <span>/</span> 04</div>
+          </div>
+        </div>
+
+        <div class="dashboard">
+          <article class="feature-card mode-card">
+            <div class="card-topline"><span>01 / РЕЖИМ</span><span class="tag">В РАЗРАБОТКЕ</span></div>
+            <div class="mode-symbol">⌖</div>
+            <h2>СОРЕВНОВАТЕЛЬНЫЙ</h2>
+            <p>Тактические матчи 5 на 5. Подготовка игрового режима.</p>
+            <button class="text-button" id="modeInfoButton">ПОДРОБНЕЕ <span>→</span></button>
+          </article>
+          <article class="feature-card map-card">
+            <div class="card-topline"><span>02 / ПОЛЕ БОЯ</span><span class="tag muted-tag">КОНЦЕПТ</span></div>
+            <div class="map-preview"><div class="map-lines"></div><span class="map-pin pin-a"></span><span class="map-pin pin-b"></span><b>DE_DUST</b></div>
+            <h2>ВЫБОР КАРТЫ</h2>
+            <p>Список карт появится по мере разработки.</p>
+            <button class="text-button" id="mapInfoButton">О КАРТАХ <span>→</span></button>
+          </article>
+          <article class="feature-card status-card">
+            <div class="card-topline"><span>03 / СОСТОЯНИЕ</span><span class="live-label"><i></i> LOCAL</span></div>
+            <div class="status-number">01<span>/</span>01</div>
+            <h2>ПРОТОТИП МЕНЮ</h2>
+            <p>Интерфейс работает локально. Игровые функции добавляются постепенно.</p>
+            <div class="status-track"><span></span></div>
+            <small class="status-caption">ИНТЕРФЕЙС · АКТИВЕН</small>
+          </article>
+        </div>
+      </section>
+
+      <section class="page inner-page" id="page-inventory">
+        <div class="section-heading"><div class="eyebrow">АРСЕНАЛ / 01</div><h1>СНАРЯЖЕНИЕ</h1><p>Здесь появятся предметы и настройки экипировки.</p></div>
+        <div class="empty-state"><div class="empty-icon">◇</div><h2>АРСЕНАЛ ГОТОВИТСЯ</h2><p>Система предметов ещё не подключена. Этот раздел уже подготовлен для будущего интерфейса.</p></div>
+      </section>
+      <section class="page inner-page" id="page-agents">
+        <div class="section-heading"><div class="eyebrow">ПЕРСОНАЖИ / 02</div><h1>АГЕНТЫ</h1><p>Выбор персонажа и визуальной экипировки.</p></div>
+        <div class="empty-state"><div class="empty-icon">◈</div><h2>АГЕНТЫ ПОЯВЯТСЯ ПОЗЖЕ</h2><p>Пока доступен концептуальный интерфейс без игровых моделей.</p></div>
+      </section>
+      <section class="page inner-page" id="page-news">
+        <div class="section-heading"><div class="eyebrow">ЦЕНТР ПРОЕКТА / 03</div><h1>CSMOBILE</h1><p>Независимый фанатский проект, вдохновлённый тактическими шутерами.</p></div>
+        <div class="news-panel"><span class="news-date">DEVLOG · BUILD 001</span><h2>Добро пожаловать в CSMobile</h2><p>Сейчас доступно главное меню с адаптацией под мобильные экраны. Игровая сцена и остальные системы будут подключаться отдельно.</p><div class="news-divider"></div><p class="small-note">Проект не связан с Valve и не является официальной версией Counter-Strike.</p></div>
+      </section>
+    </main>
+    <footer class="footer"><span>CSMOBILE <b>©</b> COMMUNITY PROJECT</span><span>PYTHON 3.13 <i></i> PANDA3D <i></i> PANORAMA-INSPIRED UI</span><button id="settingsButton">НАСТРОЙКИ ⚙</button></footer>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="modalClose" aria-label="Закрыть">×</button>
+      <div class="eyebrow">ПАРАМЕТРЫ / CSM</div><h2 id="modalTitle">НАСТРОЙКИ</h2>
+      <label class="field-label" for="playerInput">ИМЯ ИГРОКА</label>
+      <input id="playerInput" maxlength="16" value="PLAYER" autocomplete="off">
+      <label class="field-label" for="volumeInput">ГРОМКОСТЬ ИНТЕРФЕЙСА <span id="volumeValue">60%</span></label>
+      <input id="volumeInput" type="range" min="0" max="100" value="60">
+      <button class="primary-button modal-save" id="saveSettings">СОХРАНИТЬ</button>
+      <p class="modal-hint" id="modalHint">Настройки сохраняются на этом устройстве.</p>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
