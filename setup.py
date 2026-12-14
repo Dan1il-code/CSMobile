@@ -9,12 +9,12 @@ framebuffer-srgb true
 
 setup(
     name="CSMobile",
-    version="0.4.0",
+    version="0.5.0",
     options={
         "build_apps": {
             "requirements_path": "android-requirements.txt",
             "application_id": "com.dan1ilcode.csmobile",
-            "android_version_code": 4,
+            "android_version_code": 5,
             "platforms": ["android"],
             "android_abis": ["arm64-v8a"],
             "android_min_sdk_version": 23,
@@ -28,9 +28,11 @@ setup(
                 "pandagles2",
                 "pandagles",
                 "p3openal_audio",
+                "p3ffmpeg",
             ],
             "include_patterns": [
                 "logo.png",
+                "intro.mp4",
                 "engine/dtge/*.py",
                 "engine/gameplay.py",
                 "models/*.py",
