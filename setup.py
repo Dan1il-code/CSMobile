@@ -31,6 +31,8 @@ setup(
                 "web/*.html",
                 "web/*.css",
                 "web/*.js",
+                "logo.png",
+                "engine/dtge/*.py",
             ],
             "extra_prc_data": PRC_DATA,
         },
