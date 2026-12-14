@@ -66,7 +66,7 @@ class CSMobileScene(DTGEApplication):
             return False
 
         try:
-            movie = self.loader.loadTexture(str(intro_path))
+            movie = self.loader.loadTexture(self.assets.panda_path("intro.mp4"))
             if movie is None or not hasattr(movie, "play"):
                 return False
 
@@ -271,7 +271,7 @@ class CSMobileScene(DTGEApplication):
         self._label("CSMOBILE", (-1.22, 0.88), 0.075, (0.96, 0.72, 0.36, 1))
         self._label("DTGE  /  MOBILE ARENA", (-1.215, 0.81), 0.025, (0.68, 0.77, 0.82, 1))
         self._label("ENTER THE TRAINING ARENA", (-1.22, 0.23), 0.043, (0.96, 0.97, 0.98, 1))
-        self._label("FIRST-PERSON EXPERIENCE  /  DTGE 0.2", (-1.21, 0.16), 0.022, (0.68, 0.76, 0.79, 1))
+        self._label("FIRST-PERSON EXPERIENCE  /  DTGE 0.3", (-1.21, 0.16), 0.022, (0.68, 0.76, 0.79, 1))
         self._label("MAIN MENU", (-1.20, -0.015), 0.021, (0.86, 0.65, 0.34, 1))
         button_common = {
             "scale": 1,
@@ -300,7 +300,7 @@ class CSMobileScene(DTGEApplication):
             return
         try:
             logo = OnscreenImage(
-                image=str(logo_path),
+                image=self.assets.panda_path("logo.png"),
                 pos=(-1.02, 0, 0.63),
                 scale=(0.19, 1, 0.19),
                 parent=self.aspect2d,
