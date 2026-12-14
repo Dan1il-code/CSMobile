@@ -549,14 +549,12 @@ class CSMobileGame:
         )
 
     def _translate_player(self, forward_amount: float, strafe_amount: float) -> None:
-        angle = math.radians(self.yaw)
-        forward_x = math.sin(angle)
-        forward_y = math.cos(angle)
-        right_x = math.cos(angle)
-        right_y = -math.sin(angle)
+        orientation = self.player.getQuat(self.root)
+        forward = orientation.getForward()
+        right = orientation.getRight()
 
-        dx = forward_x * forward_amount + right_x * strafe_amount
-        dy = forward_y * forward_amount + right_y * strafe_amount
+        dx = forward.x * forward_amount + right.x * strafe_amount
+        dy = forward.y * forward_amount + right.y * strafe_amount
 
         x, y, z = self.player.getPos()
         new_x = max(-self.ARENA_LIMIT, min(self.ARENA_LIMIT, x + dx))
@@ -689,13 +687,11 @@ class CSMobileGame:
 
     def _update_camera(self, dt: float) -> None:
         x, y, _ = self.player.getPos()
-        angle = math.radians(self.yaw)
-        forward_x = math.sin(angle)
-        forward_y = math.cos(angle)
+        forward = self.player.getQuat(self.root).getForward()
 
         desired = Vec3(
-            x - forward_x * self.camera_distance,
-            y - forward_y * self.camera_distance,
+            x - forward.x * self.camera_distance,
+            y - forward.y * self.camera_distance,
             self.camera_height,
         )
         current = self.app.camera.getPos()
@@ -703,8 +699,8 @@ class CSMobileGame:
         self.app.camera.setPos(current + (desired - current) * blend)
 
         look_at = Vec3(
-            x + forward_x * 2.0,
-            y + forward_y * 2.0,
+            x + forward.x * 2.0,
+            y + forward.y * 2.0,
             1.12,
         )
         self.app.camera.lookAt(look_at)
