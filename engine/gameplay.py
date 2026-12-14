@@ -54,7 +54,7 @@ class CSMobileGame:
 
     def __init__(self, app: Any) -> None:
         self.app = app
-        self.root = app.render.attachNewNode("csmobile-fps-world")
+        self.root = app.scenes.create("gameplay")
         self.elapsed = 0.0
         self.score = 0
         self.health = 100
@@ -74,6 +74,7 @@ class CSMobileGame:
         self._build_lighting()
         self._build_obstacles()
         self._setup_first_person_camera()
+        self._build_viewmodel()
         self._spawn_targets()
         self._build_hud()
         self._bind_input()
@@ -222,8 +223,7 @@ class CSMobileGame:
     # ==================================================================
 
     def _setup_first_person_camera(self) -> None:
-        self.app.camLens.setFov(82)
-        self.app.camLens.setNearFar(0.08, 100.0)
+        self.app.graphics.apply_camera(self.app.camLens)
         self.camera_controller = FirstPersonCamera(
             self.app.camera,
             start=(0.0, -9.0, 1.70),
@@ -232,6 +232,39 @@ class CSMobileGame:
             max_pitch=68.0,
         )
         self.camera_controller.update_presentation(1.0 / 60.0)
+
+    def _view_primitive(self, name, pos, scale, color, spherical=False):
+        model_path = "models/misc/sphere" if spherical else "models/box"
+        node = self.app.loader.loadModel(model_path)
+        node.setName(name)
+        node.reparentTo(self.viewmodel)
+        node.setPos(*pos)
+        node.setScale(*scale)
+        node.setTextureOff(1)
+        node.setLightOff(1)
+        node.setColor(*color)
+        return node
+
+    def _build_viewmodel(self) -> None:
+        """Add a small non-weapon suit/glove silhouette for first-person depth."""
+        self.viewmodel = self.app.camera.attachNewNode("dtge-fps-viewmodel")
+        sleeve = (0.12, 0.22, 0.25, 1)
+        sleeve_light = (0.20, 0.34, 0.36, 1)
+        glove = (0.045, 0.075, 0.085, 1)
+        accent = (0.10, 0.78, 0.76, 1)
+
+        # Forearms are deliberately kept low, leaving the central view clear.
+        self._view_primitive("left-sleeve", (-0.48, 0.82, -0.74), (0.17, 0.43, 0.16), sleeve)
+        self._view_primitive("right-sleeve", (0.48, 0.82, -0.74), (0.17, 0.43, 0.16), sleeve)
+        self._view_primitive("left-glove", (-0.48, 1.08, -0.66), (0.16, 0.18, 0.13), glove, True)
+        self._view_primitive("right-glove", (0.48, 1.08, -0.66), (0.16, 0.18, 0.13), glove, True)
+        self._view_primitive("left-cuff", (-0.48, 0.98, -0.58), (0.18, 0.10, 0.045), sleeve_light)
+        self._view_primitive("right-cuff", (0.48, 0.98, -0.58), (0.18, 0.10, 0.045), sleeve_light)
+
+        # A small luminous wrist display makes the viewmodel recognizably
+        # part of the CSMobile suit without obstructing the reticle.
+        self._view_primitive("wrist-display", (0.34, 0.91, -0.49), (0.12, 0.10, 0.035), glove)
+        self._view_primitive("wrist-display-light", (0.34, 0.80, -0.48), (0.075, 0.018, 0.012), accent)
 
     def _bind_input(self) -> None:
         controls = (
@@ -617,4 +650,6 @@ class CSMobileGame:
             pulse["node"].removeNode()
         self.pulses.clear()
         self.entities.clear(remove_nodes=False)
-        self.root.removeNode()
+        if hasattr(self, "viewmodel") and not self.viewmodel.isEmpty():
+            self.viewmodel.removeNode()
+        self.app.scenes.remove("gameplay")
