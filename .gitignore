@@ -1,0 +1,7 @@
+# Local build outputs
+dist/
+build/
+android_wheels/
+tools/bundletool.jar
+build/*.keystore
+apks/*.apk
