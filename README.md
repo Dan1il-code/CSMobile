@@ -46,12 +46,13 @@ Android-сборка Panda3D официально поддерживается �
 Необходимы:
 
 1. Python 3.13.
-2. Panda3D 1.11 с Android build dependencies / Android wheels для ABI `arm64-v8a`.
+2. Panda3D 1.11-capable host build; Android wheel для ABI `arm64-v8a` загружается скриптом.
 3. Android SDK и NDK, настроенные через `ANDROID_SDK_ROOT` (или `ANDROID_HOME`).
 4. Java JDK с командами `java` и `keytool` в PATH.
-5. Google Bundletool JAR, помещённый в `tools/bundletool.jar`.
+5. Интернет для загрузки Android ARM64 wheel Panda3D.
+6. Google Bundletool JAR, помещённый в `tools/bundletool.jar` (скачать можно из [официального репозитория Bundletool](https://github.com/google/bundletool/releases)).
 
-После подготовки окружения запустите двойным щелчком:
+Скрипт загружает Android wheel Panda3D в `android_wheels/`, устанавливает host-инструменты, собирает `.aab` и преобразует его в универсальный `.apk`. После подготовки Android SDK/NDK и Bundletool запустите двойным щелчком:
 
 ```bat
 build_apk.bat
@@ -63,7 +64,7 @@ build_apk.bat
 
 ## Android и совместимость
 
-Текущая конфигурация сборки ориентирована на `arm64-v8a`. Реальная работа на устройстве зависит от совместимости Android SDK/NDK, Android wheel Panda3D, графического драйвера и доступной памяти. После сборки APK нужно проверить на физическом устройстве.
+Текущая конфигурация сборки ориентирована на `arm64-v8a`. Android-сборка Panda3D требует корректно настроенных SDK/NDK и Android wheel; процесс экспериментальный и может потребовать исправлений под конкретную версию инструментов. Реальную работу нужно проверить на физическом устройстве.
 
 Pygame не включён в Android runtime этой конфигурации; для мобильного ввода используется обработка касаний Panda3D.
 
