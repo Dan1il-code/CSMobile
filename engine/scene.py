@@ -37,7 +37,7 @@ class CSMobileScene(DTGEApplication):
         self.taskMgr.doMethodLater(1.25, self._hide_boot_splash, "dtge-hide-boot-splash")
 
     def _show_boot_splash(self) -> None:
-        self.boot_splash = OnscreenText(text="CSMOBILE\\n\\nDTGE / DAN1IL TEAM GAME ENGINE\\nINITIALIZING", pos=(0, 0.05), scale=0.055, fg=(0.91, 0.72, 0.36, 1), align=TextNode.ACenter, mayChange=False)
+        self.boot_splash = OnscreenText(text="CSMOBILE\n\nDTGE / DAN1IL TEAM GAME ENGINE\nINITIALIZING", pos=(0, 0.05), scale=0.055, fg=(0.91, 0.72, 0.36, 1), align=TextNode.ACenter, mayChange=False)
 
     def _hide_boot_splash(self, task):
         if self.boot_splash is not None:
