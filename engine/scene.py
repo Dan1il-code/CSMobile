@@ -5,7 +5,7 @@ import math
 
 from direct.gui.DirectGui import DirectButton, DirectFrame
 from direct.gui.OnscreenText import OnscreenText
-from panda3d.core import AmbientLight, DirectionalLight, PointLight, TextNode, Vec4, WindowProperties
+from panda3d.core import AmbientLight, CardMaker, DirectionalLight, PointLight, TextNode, Vec4, WindowProperties
 
 from engine.dtge import DTGEApplication, DTGEConfig
 from engine.gameplay import CSMobileGame
@@ -22,15 +22,23 @@ class CSMobileScene(DTGEApplication):
         self.elapsed = 0.0
         self.notice = None
         self.game = None
-        self.menu_root = self.render.attachNewNode("menu-world")
+        self.menu_root = self.scenes.create("menu")
         self.menu_ui = []
+        self.intro_texture = None
+        self.intro_card = None
+        self.intro_sound = None
+        self.intro_skip_button = None
+        self.intro_started_at = 0.0
         self._show_boot_splash()
         self._setup_lighting()
         self._build_environment()
         self.character = self._build_character()
         self._build_interface()
         self.taskMgr.add(self._animate_scene, "csmobile-menu-animation")
-        self.taskMgr.doMethodLater(1.25, self._hide_boot_splash, "dtge-hide-boot-splash")
+        self.menu_root.hide()
+        for item in self.menu_ui:
+            item.hide()
+        self.taskMgr.doMethodLater(1.0, self._begin_intro, "dtge-start-intro")
 
     def _show_boot_splash(self):
         self.boot_splash = OnscreenText(text="CSMOBILE\n\nDTGE / DAN1IL TEAM GAME ENGINE\nINITIALIZING", pos=(0, 0.05), scale=0.055, fg=(0.91, 0.72, 0.36, 1), align=TextNode.ACenter, mayChange=False)
@@ -40,6 +48,114 @@ class CSMobileScene(DTGEApplication):
             self.boot_splash.destroy()
             self.boot_splash = None
         return task.done
+
+    def _begin_intro(self, task):
+        """Play intro.mp4 when present; otherwise continue to the main menu."""
+        if self.boot_splash:
+            self.boot_splash.destroy()
+            self.boot_splash = None
+        if not self._play_intro():
+            self._show_main_menu()
+        return task.done
+
+    def _play_intro(self):
+        intro_path = self.assets.path("intro.mp4")
+        if not intro_path.is_file():
+            return False
+
+        try:
+            movie = self.loader.loadTexture(str(intro_path))
+            if movie is None or not hasattr(movie, "play"):
+                return False
+
+            movie.setLoopCount(1)
+            maker = CardMaker("csmobile-intro-video")
+            aspect = max(0.75, float(self.getAspectRatio()))
+            maker.setFrame(-aspect, aspect, -1.0, 1.0)
+            card = self.aspect2d.attachNewNode(maker.generate())
+            card.setTexture(movie)
+            card.setDepthTest(False)
+            card.setDepthWrite(False)
+            card.setBin("fixed", 100)
+
+            self.intro_texture = movie
+            self.intro_card = card
+            self.intro_started_at = self.elapsed_time
+
+            # Panda3D uses a separate sound load for video audio. If the
+            # soundtrack cannot be opened, the video still plays silently.
+            sound = self.audio.load_sound("intro.mp4")
+            self.intro_sound = sound
+            if sound is not None:
+                movie.synchronizeTo(sound)
+                if not self.audio.play(sound, volume=1.0, loop=False):
+                    movie.play()
+            else:
+                movie.play()
+
+            self.intro_skip_button = DirectButton(
+                parent=self.aspect2d,
+                text="SKIP  >",
+                text_scale=0.034,
+                text_fg=(0.94, 0.97, 0.97, 1),
+                text_pos=(0, -0.012),
+                frameSize=(-0.16, 0.16, -0.055, 0.055),
+                frameColor=(0.025, 0.07, 0.085, 0.82),
+                relief=1,
+                pos=(aspect - 0.22, 0, 0.87),
+                scale=1,
+                command=self._finish_intro,
+                pressEffect=True,
+            )
+            self.accept("escape", self._finish_intro)
+            self.taskMgr.doMethodLater(0.15, self._watch_intro, "dtge-watch-intro")
+            return True
+        except Exception as exc:
+            print("CSMobile intro could not be started:", exc)
+            self._release_intro()
+            return False
+
+    def _watch_intro(self, task):
+        if self.intro_texture is None:
+            return task.done
+        if self.elapsed_time - self.intro_started_at < 0.75:
+            return task.cont
+        try:
+            playing = bool(self.intro_texture.isPlaying())
+        except Exception:
+            playing = True
+        if not playing:
+            self._finish_intro()
+            return task.done
+        return task.cont
+
+    def _release_intro(self):
+        if self.intro_texture is not None:
+            try:
+                self.intro_texture.stop()
+            except Exception:
+                pass
+            self.intro_texture = None
+        if self.intro_sound is not None:
+            self.audio.unload(self.intro_sound)
+            self.intro_sound = None
+        if self.intro_card is not None:
+            self.intro_card.removeNode()
+            self.intro_card = None
+        if self.intro_skip_button is not None:
+            self.intro_skip_button.destroy()
+            self.intro_skip_button = None
+
+    def _finish_intro(self):
+        self.taskMgr.remove("dtge-watch-intro")
+        self.ignore("escape")
+        self._release_intro()
+        self._show_main_menu()
+
+    def _show_main_menu(self):
+        self.scenes.set_active("menu")
+        for item in self.menu_ui:
+            item.show()
 
     def _setup_lighting(self):
         ambient = AmbientLight("menu-ambient")
@@ -178,13 +294,14 @@ class CSMobileScene(DTGEApplication):
             item.hide()
         self.taskMgr.remove("csmobile-menu-animation")
         self.game = CSMobileGame(self)
+        self.scenes.set_active("gameplay")
 
     def _return_to_menu(self):
         if not self.game:
             return
         self.game.destroy()
         self.game = None
-        self.menu_root.show()
+        self.scenes.set_active("menu")
         for item in self.menu_ui:
             item.show()
         self.camLens.setFov(40)
