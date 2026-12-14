@@ -104,10 +104,13 @@ if not exist "build\apks\universal.apk" (
 )
 copy /y "build\apks\universal.apk" "dist\CSMobile.apk" >nul
 if errorlevel 1 goto :failed
+if not exist "apks" mkdir "apks"
+copy /y "dist\CSMobile.apk" "apks\CSMobile.apk" >nul
+if errorlevel 1 goto :failed
 
 echo.
 echo [SUCCESS] APK created:
-echo %CD%\dist\CSMobile.apk
+echo %CD%\apks\CSMobile.apk
 echo.
 echo This is a local debug-signed APK for testing, not a Play Store release.
 pause
