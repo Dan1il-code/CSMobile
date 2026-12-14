@@ -7,6 +7,7 @@ from typing import Callable
 
 from direct.showbase.ShowBase import ShowBase
 from direct.showbase.ShowBaseGlobal import globalClock
+from panda3d.core import WindowProperties
 
 from .assets import AssetManager
 
@@ -29,7 +30,10 @@ class DTGEApplication(ShowBase):
         self.dtge_config = config or DTGEConfig()
         super().__init__(windowType=self.dtge_config.window_type)
         self.disableMouse()
-        self.setWindowTitle(self.dtge_config.title)
+        if self.win is not None:
+            window_properties = WindowProperties()
+            window_properties.setTitle(self.dtge_config.title)
+            self.win.requestProperties(window_properties)
         self.setBackgroundColor(*self.dtge_config.background)
         self.setFrameRateMeter(self.dtge_config.show_frame_rate)
 
