@@ -117,8 +117,8 @@ blender --background --python tools/create_character_blender.py
 
 ## Contributors
 
-- **Project creator** — project direction, design decisions, and development.
-- [**RalseiFan67**](https://github.com/RalseiFan67) — team contributor; development and testing.
+- **Project creator** — project direction, design decisions, development and testing.
+- [**RalseiFan67**](https://github.com/RalseiFan67) — team contributor; development.
 - **ChatGPT (OpenAI)** — AI-assisted coding, debugging, architecture suggestions, and documentation.
 
 ## Team workflow
