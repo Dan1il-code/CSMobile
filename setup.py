@@ -30,9 +30,6 @@ setup(
                 "p3openal_audio",
             ],
             "include_patterns": [
-                "web/*.html",
-                "web/*.css",
-                "web/*.js",
                 "logo.png",
                 "engine/dtge/*.py",
                 "engine/gameplay.py",
