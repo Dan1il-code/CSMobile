@@ -1,3 +1,2 @@
 # Desktop development dependencies (Python 3.13)
 panda3d>=1.11.0
-pygame>=2.6.1
