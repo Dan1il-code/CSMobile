@@ -7,7 +7,7 @@ import random
 from direct.gui.DirectGui import DirectButton
 from direct.gui.OnscreenText import OnscreenText
 from direct.gui import DirectGuiGlobals as DGG
-from panda3d.core import AmbientLight, DirectionalLight, TextNode, Vec4
+from panda3d.core import AmbientLight, DirectionalLight, TextNode, Vec3, Vec4
 
 
 class CSMobileGame:
@@ -143,7 +143,7 @@ class CSMobileGame:
 
     def _fire(self):
         direction = self.player.getQuat(self.root).getForward()
-        start = self.player.getPos(self.root) + direction * 0.8 + (0, 0, 1.3)
+        start = self.player.getPos(self.root) + direction * 0.8 + Vec3(0, 0, 1.3)
         pulse = self._sphere(self.root, "energy-pulse", start, (0.13, 0.13, 0.13), (0.30, 0.95, 1.0, 1))
         self.projectiles.append({"node": pulse, "direction": direction, "life": 1.2})
 
@@ -192,7 +192,7 @@ class CSMobileGame:
             target["node"].show()
             target["active"] = True
             return task.done
-        self.app.taskMgr.doMethodLater(1.0, respawn, "respawn-training-drone")
+        self.app.taskMgr.doMethodLater(1.0, respawn, "respawn-training-drone-%d" % id(target))
 
     def destroy(self):
         self.app.taskMgr.remove("csmobile-gameplay-update")
