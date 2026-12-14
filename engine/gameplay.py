@@ -8,6 +8,7 @@ from direct.gui.DirectGui import DirectButton
 from direct.gui.OnscreenText import OnscreenText
 from direct.gui import DirectGuiGlobals as DGG
 from panda3d.core import AmbientLight, DirectionalLight, TextNode, Vec3, Vec4
+from models.arena_assets import build_drone_model, build_player_model
 
 
 class CSMobileGame:
@@ -72,23 +73,15 @@ class CSMobileGame:
             self._box(self.root, "floor-mark", (x, 0, 0.012), (0.025, 10, 0.01), (0.34, 0.39, 0.36, 1))
 
     def _make_player(self):
-        root = self.root.attachNewNode("player")
-        self._box(root, "player-body", (0, 0, 1.0), (0.42, 0.32, 0.58), (0.20, 0.29, 0.27, 1))
-        self._sphere(root, "player-head", (0, 0, 1.78), (0.28, 0.27, 0.31), (0.66, 0.52, 0.39, 1))
-        self._sphere(root, "player-helmet", (0, 0.02, 2.0), (0.32, 0.30, 0.16), (0.08, 0.12, 0.12, 1))
-        for side in (-1, 1):
-            self._box(root, "player-leg", (side * 0.20, 0, 0.36), (0.17, 0.20, 0.38), (0.10, 0.14, 0.14, 1))
+        root = build_player_model(self.app.loader, self.root)
+        root.setName("player")
         root.setPos(0, -7, 0)
         return root
 
     def _make_targets(self):
         positions = [(-6, 1), (-2, 5), (3, 3), (7, 0), (1, 9)]
         for index, (x, y) in enumerate(positions):
-            node = self.root.attachNewNode("training-drone-%d" % index)
-            self._sphere(node, "drone-core", (0, 0, 0), (0.42, 0.42, 0.42), (0.18, 0.82, 0.78, 1))
-            self._sphere(node, "drone-eye", (0, -0.35, 0.05), (0.14, 0.08, 0.14), (0.95, 0.72, 0.30, 1))
-            self._box(node, "drone-wing-left", (-0.55, 0, 0), (0.22, 0.12, 0.07), (0.30, 0.43, 0.44, 1))
-            self._box(node, "drone-wing-right", (0.55, 0, 0), (0.22, 0.12, 0.07), (0.30, 0.43, 0.44, 1))
+            node = build_drone_model(self.app.loader, self.root, index)
             node.setPos(x, y, 1.8 + (index % 2) * 0.5)
             self.targets.append({"node": node, "base": (x, y), "phase": index * 1.4, "active": True})
 
