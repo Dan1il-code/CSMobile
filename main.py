@@ -27,6 +27,11 @@ class CSMobileHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB_DIR), **kwargs)
 
+    def translate_path(self, path: str) -> str:
+        if urlparse(path).path == "/logo.png":
+            return str(ROOT / "logo.png")
+        return super().translate_path(path)
+
     def end_headers(self) -> None:
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
