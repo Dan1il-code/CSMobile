@@ -9,12 +9,12 @@ framebuffer-srgb true
 
 setup(
     name="CSMobile",
-    version="0.3.0",
+    version="0.4.0",
     options={
         "build_apps": {
             "requirements_path": "android-requirements.txt",
             "application_id": "com.dan1ilcode.csmobile",
-            "android_version_code": 3,
+            "android_version_code": 4,
             "platforms": ["android"],
             "android_abis": ["arm64-v8a"],
             "android_min_sdk_version": 23,
