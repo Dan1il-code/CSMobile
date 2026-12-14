@@ -18,6 +18,12 @@ if not exist "android-requirements.txt" (
     echo [ERROR] android-requirements.txt was not found.
     goto :failed
 )
+if not exist "intro.mp4" (
+    echo [ERROR] intro.mp4 was not found in the project root.
+    echo Add the intro video beside main.py before building the APK.
+    goto :failed
+)
+echo [OK] intro.mp4 will be packaged into the Android app.
 
 rem ---- Python 3.13 ----
 where py >nul 2>nul
