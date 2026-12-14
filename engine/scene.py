@@ -6,7 +6,7 @@ import math
 from direct.gui.DirectGui import DirectButton, DirectFrame
 from direct.gui.OnscreenText import OnscreenText
 from direct.gui.OnscreenImage import OnscreenImage
-from panda3d.core import AmbientLight, CardMaker, DirectionalLight, PointLight, TextNode, Vec4, WindowProperties
+from panda3d.core import AmbientLight, CardMaker, DirectionalLight, PointLight, TextNode, TransparencyAttrib, Vec4, WindowProperties
 
 from engine.dtge import DTGEApplication, DTGEConfig
 from engine.gameplay import CSMobileGame
@@ -292,7 +292,7 @@ class CSMobileScene(DTGEApplication):
         collection = DirectButton(text="COLLECTION", pos=(-0.91, 0, -0.45), command=self._show_notice, extraArgs=["Collection screen is planned."], **button_common)
         self.menu_ui.extend([play, profile, collection])
         self._label("CSMOBILE  |  INDEPENDENT PROJECT", (-1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1))
-        self._label("DTGE 0.2  |  PANDA3D", (1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1), TextNode.ARight)
+        self._label("DTGE 0.3  |  PANDA3D", (1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1), TextNode.ARight)
 
     def _build_logo(self):
         logo_path = self.assets.path("logo.png")
@@ -305,7 +305,7 @@ class CSMobileScene(DTGEApplication):
                 scale=(0.19, 1, 0.19),
                 parent=self.aspect2d,
             )
-            logo.setTransparency(True)
+            logo.setTransparency(TransparencyAttrib.MAlpha)
             self.menu_ui.append(logo)
         except Exception as exc:
             print("CSMobile logo could not be loaded:", exc)
