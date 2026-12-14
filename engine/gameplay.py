@@ -1,11 +1,7 @@
-"""CSMobile training arena.
+"""CSMobile first-person training arena built on DTGE services.
 
-The gameplay module is deliberately self-contained: it builds the arena,
-creates the player and training drones, manages touch/keyboard input, updates
-the camera, handles pulse/target interactions, and owns the in-game HUD.
-
-The activity is an original, non-realistic arcade training mode. It uses no
-external game assets and no real-world weapon simulation.
+The game is an original arcade training experience. It uses abstract energy
+pulses to tag floating targets; it does not simulate real-world weapons.
 """
 from __future__ import annotations
 
@@ -18,349 +14,288 @@ from direct.gui.OnscreenText import OnscreenText
 from panda3d.core import (
     AmbientLight,
     DirectionalLight,
+    Fog,
     PointLight,
     TextNode,
     Vec3,
     Vec4,
 )
 
-from models.arena_assets import build_drone_model, build_player_model
+from engine.dtge import (
+    CollisionWorld,
+    EntityRegistry,
+    FirstPersonCamera,
+)
+from models.arena_assets import build_drone_model
 
 
 class CSMobileGame:
-    """A polished third-person training arena with desktop and touch controls."""
+    """First-person mobile/desktop training game."""
 
-    ARENA_LIMIT = 11.35
-    PLAYER_SPEED = 4.2
-    TOUCH_STEP = 0.62
-    TURN_STEP = 13.0
-    PULSE_SPEED = 19.0
-    PULSE_COOLDOWN = 0.24
-    MAX_PULSES = 10
-
+    ARENA_SIZE = 12.0
+    PULSE_SPEED = 22.0
+    PULSE_LIFETIME = 1.4
+    PULSE_COOLDOWN = 0.22
+    MAX_PULSES = 8
+    LOOK_STEP = 6.0
     COLORS = {
-        "background": (0.018, 0.032, 0.045, 1),
+        "background": (0.018, 0.030, 0.043, 1),
         "floor": (0.105, 0.145, 0.165, 1),
-        "floor_alt": (0.13, 0.18, 0.19, 1),
-        "wall": (0.075, 0.12, 0.145, 1),
-        "wall_panel": (0.105, 0.19, 0.21, 1),
+        "floor_inner": (0.13, 0.18, 0.19, 1),
+        "wall": (0.065, 0.105, 0.13, 1),
+        "panel": (0.105, 0.19, 0.21, 1),
         "metal": (0.16, 0.23, 0.25, 1),
-        "dark": (0.035, 0.065, 0.078, 1),
         "teal": (0.18, 0.78, 0.76, 1),
         "gold": (0.96, 0.65, 0.25, 1),
-        "white": (0.91, 0.95, 0.94, 1),
+        "white": (0.92, 0.96, 0.95, 1),
         "muted": (0.55, 0.67, 0.69, 1),
         "pulse": (0.28, 0.95, 1.0, 1),
     }
 
     def __init__(self, app: Any) -> None:
         self.app = app
-        self.root = app.render.attachNewNode("csmobile-gameplay")
+        self.root = app.render.attachNewNode("csmobile-fps-world")
         self.elapsed = 0.0
         self.score = 0
         self.health = 100
-        self.yaw = 0.0
-        self.keys: set[str] = set()
-        self.projectiles: list[dict[str, Any]] = []
         self.targets: list[dict[str, Any]] = []
+        self.pulses: list[dict[str, Any]] = []
         self.ui: list[Any] = []
         self.respawn_tasks: set[str] = set()
-        self.last_fire_time = -10.0
         self.paused = False
         self.destroyed = False
-        self.aspect = self._read_aspect()
+        self.last_pulse_time = -10.0
+        self.entities = EntityRegistry()
+        self.world = CollisionWorld(half_extent=self.ARENA_SIZE, player_radius=0.34)
+        self._active_keys: list[tuple[str, str]] = []
+        self._action_keys: list[str] = []
 
-        self._configure_camera()
+        self._build_world()
         self._build_lighting()
-        self._build_arena()
-        self._build_player()
-        self._build_targets()
+        self._build_obstacles()
+        self._setup_first_person_camera()
+        self._spawn_targets()
         self._build_hud()
         self._bind_input()
 
         self.app.setBackgroundColor(*self.COLORS["background"])
-        self.app.taskMgr.add(self._update, "csmobile-gameplay-update")
+        self.app.taskMgr.add(self._update, "csmobile-fps-update")
 
-    # ------------------------------------------------------------------
-    # Basic scene helpers
-    # ------------------------------------------------------------------
+    # ==================================================================
+    # Scene primitives and level
+    # ==================================================================
 
-    def _read_aspect(self) -> float:
-        """Return the current aspect ratio with a safe fallback."""
-        try:
-            return max(0.9, float(self.app.getAspectRatio()))
-        except (AttributeError, TypeError, ValueError):
-            return 1.333
-
-    def _solid_model(self, node: Any, color: tuple[float, float, float, float]):
-        """Remove sample textures and apply a solid material tint."""
+    def _solid(self, node, color):
         node.setTextureOff(1)
         node.setColor(*color)
         node.setTwoSided(True)
         return node
 
-    def _box(
-        self,
-        parent: Any,
-        name: str,
-        pos: tuple[float, float, float],
-        scale: tuple[float, float, float],
-        color: tuple[float, float, float, float],
-        hpr: tuple[float, float, float] = (0, 0, 0),
-    ):
+    def _box(self, name, pos, scale, color, hpr=(0, 0, 0)):
         node = self.app.loader.loadModel("models/box")
         node.setName(name)
-        node.reparentTo(parent)
+        node.reparentTo(self.root)
         node.setPos(*pos)
         node.setScale(*scale)
         node.setHpr(*hpr)
-        return self._solid_model(node, color)
+        return self._solid(node, color)
 
-    def _sphere(
-        self,
-        parent: Any,
-        name: str,
-        pos: tuple[float, float, float],
-        scale: tuple[float, float, float],
-        color: tuple[float, float, float, float],
-    ):
+    def _sphere(self, parent, name, pos, scale, color):
         node = self.app.loader.loadModel("models/misc/sphere")
         node.setName(name)
         node.reparentTo(parent)
         node.setPos(*pos)
         node.setScale(*scale)
-        return self._solid_model(node, color)
+        return self._solid(node, color)
 
-    def _configure_camera(self) -> None:
-        """Use a third-person camera that stays inside the arena walls."""
-        lens = self.app.camLens
-        lens.setFov(72)
-        lens.setNearFar(0.1, 120.0)
-
-        self.player_start = Vec3(0, -6.4, 0)
-        self.camera_distance = 4.6
-        self.camera_height = 4.25
-        self.camera_smoothing = 5.5
-
-        # The previous camera sat behind the rear wall. Starting inside the
-        # arena avoids the wall occluding the entire play space.
-        self.app.camera.setPos(0, -10.7, self.camera_height)
-        self.app.camera.lookAt(0, -3.4, 1.1)
-
-    # ------------------------------------------------------------------
-    # Lighting and environment
-    # ------------------------------------------------------------------
-
-    def _build_lighting(self) -> None:
-        ambient = AmbientLight("arena-ambient")
-        ambient.setColor(Vec4(0.66, 0.72, 0.75, 1))
-        self.root.setLight(self.root.attachNewNode(ambient))
-
-        key = DirectionalLight("arena-key")
-        key.setColor(Vec4(0.95, 0.91, 0.82, 1))
-        key_node = self.root.attachNewNode(key)
-        key_node.setHpr(-32, -52, 0)
-        self.root.setLight(key_node)
-
-        fill = PointLight("arena-cool-fill")
-        fill.setColor(Vec4(0.16, 0.42, 0.52, 1))
-        fill.setAttenuation(Vec3(1, 0, 0.025))
-        fill_node = self.root.attachNewNode(fill)
-        fill_node.setPos(-7, -1, 5)
-        self.root.setLight(fill_node)
-
-        warm = PointLight("arena-warm-fill")
-        warm.setColor(Vec4(0.46, 0.25, 0.10, 1))
-        warm.setAttenuation(Vec3(1, 0, 0.03))
-        warm_node = self.root.attachNewNode(warm)
-        warm_node.setPos(7, 5, 4)
-        self.root.setLight(warm_node)
-
-    def _build_arena(self) -> None:
-        """Create a readable arena with floor markings and simple cover."""
+    def _build_world(self) -> None:
         c = self.COLORS
 
-        # Main floor and the outer boundary.
-        self._box(
-            self.root, "arena-floor", (0, 0, -0.28),
-            (13.0, 13.0, 0.28), c["floor"],
-        )
-        self._box(
-            self.root, "arena-floor-inner", (0, 0, 0.005),
-            (10.8, 10.8, 0.012), c["floor_alt"],
-        )
+        # Flat stage and perimeter.
+        self._box("arena-floor", (0, 0, -0.30), (13, 13, 0.30), c["floor"])
+        self._box("arena-floor-inset", (0, 0, 0.012), (10.8, 10.8, 0.018), c["floor_inner"])
 
-        wall_height = 2.8
-        self._box(
-            self.root, "arena-wall-left", (-13.0, 0, wall_height),
-            (0.18, 13.0, wall_height), c["wall"],
-        )
-        self._box(
-            self.root, "arena-wall-right", (13.0, 0, wall_height),
-            (0.18, 13.0, wall_height), c["wall"],
-        )
-        self._box(
-            self.root, "arena-wall-front", (0, -13.0, wall_height),
-            (13.0, 0.18, wall_height), c["wall"],
-        )
-        self._box(
-            self.root, "arena-wall-back", (0, 13.0, wall_height),
-            (13.0, 0.18, wall_height), c["wall"],
-        )
+        wall_z = 2.9
+        self._box("north-wall", (0, 12.55, wall_z), (12.55, 0.22, wall_z), c["wall"])
+        self._box("south-wall", (0, -12.55, wall_z), (12.55, 0.22, wall_z), c["wall"])
+        self._box("east-wall", (12.55, 0, wall_z), (0.22, 12.55, wall_z), c["wall"])
+        self._box("west-wall", (-12.55, 0, wall_z), (0.22, 12.55, wall_z), c["wall"])
 
-        # A low illuminated trim makes the floor boundary easy to read.
-        for x in (-12.68, 12.68):
-            self._box(
-                self.root, "wall-base-trim", (x, 0, 0.12),
-                (0.035, 12.7, 0.045), c["teal"],
-            )
-        for y in (-12.68, 12.68):
-            self._box(
-                self.root, "wall-base-trim", (0, y, 0.12),
-                (12.7, 0.035, 0.045), c["teal"],
-            )
+        # Luminous trim around the room.
+        for x in (-12.25, 12.25):
+            self._box("wall-trim", (x, 0, 0.10), (0.045, 12.1, 0.055), c["teal"])
+        for y in (-12.25, 12.25):
+            self._box("wall-trim", (0, y, 0.10), (12.1, 0.045, 0.055), c["teal"])
 
-        # Floor grid: subtle lines, not bright enough to hide targets.
-        for grid in range(-10, 11, 2):
-            self._box(
-                self.root, "floor-grid-x", (grid, 0, 0.027),
-                (0.012, 10.7, 0.008), (0.20, 0.28, 0.29, 1),
-            )
-            self._box(
-                self.root, "floor-grid-y", (0, grid, 0.027),
-                (10.7, 0.012, 0.008), (0.20, 0.28, 0.29, 1),
-            )
+        # Floor grid, kept subdued to preserve visibility.
+        for coordinate in range(-10, 11, 2):
+            self._box("grid-line-x", (coordinate, 0, 0.038), (0.012, 10.3, 0.009), (0.20, 0.28, 0.29, 1))
+            self._box("grid-line-y", (0, coordinate, 0.038), (10.3, 0.012, 0.009), (0.20, 0.28, 0.29, 1))
 
-        # Large wall panels give the arena a clear sense of scale.
-        for y in (-8.0, -3.0, 2.0, 7.0):
-            self._box(
-                self.root, "left-wall-panel", (-12.76, y, 2.0),
-                (0.035, 1.25, 1.25), c["wall_panel"],
-            )
-            self._box(
-                self.root, "right-wall-panel", (12.76, y, 2.0),
-                (0.035, 1.25, 1.25), c["wall_panel"],
-            )
+        # Modular wall insets and ceiling-height light panels.
+        for y in (-8.0, -4.0, 0.0, 4.0, 8.0):
+            self._box("west-inset", (-12.30, y, 2.0), (0.055, 1.15, 1.15), c["panel"])
+            self._box("east-inset", (12.30, y, 2.0), (0.055, 1.15, 1.15), c["panel"])
+        for x in (-8.0, -4.0, 0.0, 4.0, 8.0):
+            self._box("north-inset", (x, 12.30, 2.0), (1.15, 0.055, 1.15), c["panel"])
 
-        for x in (-8.0, -3.0, 3.0, 8.0):
-            self._box(
-                self.root, "rear-wall-panel", (x, 12.76, 2.0),
-                (1.25, 0.035, 1.25), c["wall_panel"],
-            )
+        # Elevated ceiling ribs make the enclosed arena easier to read.
+        for x in (-8.0, 0.0, 8.0):
+            self._box("ceiling-rib", (x, 0, 5.55), (0.075, 11.8, 0.075), c["metal"])
+        for y in (-8.0, 0.0, 8.0):
+            self._box("ceiling-rib", (0, y, 5.55), (11.8, 0.075, 0.075), c["metal"])
 
-        # Corner columns and their top caps.
-        for x in (-11.6, 11.6):
-            for y in (-11.6, 11.6):
-                self._box(
-                    self.root, "arena-column", (x, y, 1.65),
-                    (0.42, 0.42, 1.65), c["metal"],
-                )
-                self._box(
-                    self.root, "arena-column-cap", (x, y, 3.32),
-                    (0.53, 0.53, 0.09), c["gold"],
-                )
+        # Central octagonal-looking training pad assembled from flat pieces.
+        self._box("training-pad", (0, 1.4, 0.055), (2.1, 2.1, 0.045), (0.07, 0.22, 0.24, 1))
+        self._box("training-pad-inner", (0, 1.4, 0.105), (1.45, 1.45, 0.025), (0.12, 0.32, 0.34, 1))
+        self._box("training-pad-mark", (0, 1.4, 0.14), (0.045, 1.15, 0.012), c["gold"])
+        self._box("training-pad-mark", (0, 1.4, 0.14), (1.15, 0.045, 0.012), c["gold"])
 
-        # Training cover blocks. They are scenery, not destructible objects.
-        cover_positions = [
-            (-7.0, -1.7), (-3.4, 2.3), (3.4, 2.0),
-            (7.0, -0.5), (-5.7, 7.0), (5.7, 7.0),
+        # Corner pylons, each built from a base, column and cap.
+        for x in (-11.55, 11.55):
+            for y in (-11.55, 11.55):
+                self._box("corner-pylon-base", (x, y, 0.35), (0.50, 0.50, 0.35), c["metal"])
+                self._box("corner-pylon", (x, y, 1.8), (0.29, 0.29, 1.1), c["panel"])
+                self._box("corner-pylon-cap", (x, y, 2.95), (0.42, 0.42, 0.09), c["gold"])
+
+        # Cover blocks are simple scenery; collision is handled by DTGE world.
+        self.cover_layout = [
+            (-7.2, -1.6, 0.85, 0.72, 0.65),
+            (-3.8, 3.2, 0.95, 0.72, 0.65),
+            (3.8, 3.2, 0.95, 0.72, 0.65),
+            (7.2, -1.6, 0.85, 0.72, 0.65),
+            (-6.2, 7.5, 0.80, 0.70, 0.62),
+            (6.2, 7.5, 0.80, 0.70, 0.62),
         ]
-        for index, (x, y) in enumerate(cover_positions):
-            height = 0.72 if index % 2 == 0 else 0.95
-            self._box(
-                self.root, "cover-block",
-                (x, y, height),
-                (0.72, 0.62, height),
-                (0.19, 0.26, 0.28, 1),
-            )
-            self._box(
-                self.root, "cover-block-top",
-                (x, y, height * 2 + 0.025),
-                (0.75, 0.65, 0.035),
-                c["metal"],
-            )
-            self._box(
-                self.root, "cover-block-accent",
-                (x, y - 0.635, height),
-                (0.35, 0.025, 0.055),
-                c["gold"],
-            )
+        for x, y, height, half_width, half_depth in self.cover_layout:
+            self._box("cover-block", (x, y, height), (half_width, half_depth, height), (0.18, 0.25, 0.28, 1))
+            self._box("cover-block-cap", (x, y, height * 2 + 0.025), (half_width + 0.06, half_depth + 0.06, 0.035), c["metal"])
+            self._box("cover-block-accent", (x, y - half_depth - 0.035, height), (0.30, 0.025, 0.045), c["gold"])
+            self.world.add_box(x, y, half_width, half_depth, padding=0.34)
 
-        # A central training pad adds a visual landmark.
-        self._sphere(
-            self.root, "central-training-pad", (0, 1.0, 0.045),
-            (1.8, 1.8, 0.035), (0.08, 0.22, 0.24, 1),
+        # Spawn beacon in the far side of the arena.
+        self._box("beacon-base", (0, 10.0, 0.30), (0.8, 0.8, 0.30), c["metal"])
+        self._box("beacon-light", (0, 10.0, 1.15), (0.12, 0.12, 0.70), c["teal"])
+        self._sphere(self.root, "beacon-orb", (0, 10.0, 2.05), (0.30, 0.30, 0.30), c["gold"])
+
+    def _build_lighting(self) -> None:
+        ambient = AmbientLight("fps-ambient")
+        ambient.setColor(Vec4(0.58, 0.66, 0.70, 1))
+        self.root.setLight(self.root.attachNewNode(ambient))
+
+        key = DirectionalLight("fps-key")
+        key.setColor(Vec4(0.92, 0.91, 0.84, 1))
+        key_node = self.root.attachNewNode(key)
+        key_node.setHpr(-35, -48, 0)
+        self.root.setLight(key_node)
+
+        for name, pos, color in (
+            ("cool-fill", (-7, -1, 4.5), (0.12, 0.38, 0.50, 1)),
+            ("warm-fill", (7, 5, 4.0), (0.48, 0.25, 0.10, 1)),
+            ("north-fill", (0, 10, 4.5), (0.10, 0.34, 0.38, 1)),
+        ):
+            light = PointLight(name)
+            light.setColor(Vec4(*color))
+            light.setAttenuation(Vec3(1, 0, 0.035))
+            light_node = self.root.attachNewNode(light)
+            light_node.setPos(*pos)
+            self.root.setLight(light_node)
+
+        fog = Fog("training-arena-fog")
+        fog.setColor(0.018, 0.030, 0.043)
+        fog.setExpDensity(0.012)
+        self.root.setFog(fog)
+
+    def _build_obstacles(self) -> None:
+        # Keep the spawn area clear and put a few small objects around the edge.
+        for x, y, half_x, half_y in (
+            (-9.1, 3.0, 0.45, 0.45),
+            (9.1, 3.0, 0.45, 0.45),
+            (-9.1, 8.2, 0.45, 0.45),
+            (9.1, 8.2, 0.45, 0.45),
+        ):
+            self._box("edge-console", (x, y, 0.72), (half_x, half_y, 0.72), (0.13, 0.22, 0.25, 1))
+            self.world.add_box(x, y, half_x, half_y, padding=0.30)
+
+    # ==================================================================
+    # Player camera and input
+    # ==================================================================
+
+    def _setup_first_person_camera(self) -> None:
+        self.app.camLens.setFov(82)
+        self.app.camLens.setNearFar(0.08, 100.0)
+        self.camera_controller = FirstPersonCamera(
+            self.app.camera,
+            start=(0.0, -9.0, 1.70),
+            move_speed=5.1,
+            min_pitch=-68.0,
+            max_pitch=68.0,
         )
-        self._sphere(
-            self.root, "central-training-pad-inner", (0, 1.0, 0.075),
-            (1.15, 1.15, 0.025), (0.13, 0.31, 0.32, 1),
+        self.camera_controller.update_presentation(1.0 / 60.0)
+
+    def _bind_input(self) -> None:
+        controls = (
+            ("w", "forward"),
+            ("s", "backward"),
+            ("a", "left"),
+            ("d", "right"),
+            ("arrow_left", "look_left"),
+            ("arrow_right", "look_right"),
+            ("arrow_up", "look_up"),
+            ("arrow_down", "look_down"),
         )
+        for key, action in controls:
+            self.app.input.bind_hold(key, action)
+            self._active_keys.append((key, action))
 
-        # Decorative floor lights and wall indicators.
-        for x in (-9.8, -6.6, 6.6, 9.8):
-            self._box(
-                self.root, "floor-light-strip", (x, -10.9, 0.045),
-                (0.055, 0.9, 0.018), c["gold"],
-            )
-        for x in (-8.5, 0, 8.5):
-            self._box(
-                self.root, "rear-wall-light", (x, 12.70, 2.8),
-                (0.55, 0.04, 0.055), c["teal"],
-            )
+        self.app.input.bind_action("space", self._fire)
+        self.app.input.bind_action("escape", self._toggle_pause)
+        self._action_keys.extend(("space", "escape"))
 
-    # ------------------------------------------------------------------
-    # Player and training targets
-    # ------------------------------------------------------------------
+    # ==================================================================
+    # Targets and entities
+    # ==================================================================
 
-    def _build_player(self) -> None:
-        self.player = build_player_model(self.app.loader, self.root)
-        self.player.setName("csmobile-player")
-        self.player.setPos(self.player_start)
-        self.player.setH(self.yaw)
-
-        # A soft marker under the character makes its position clear.
-        self.player_marker = self._sphere(
-            self.root, "player-position-marker",
-            (self.player_start.x, self.player_start.y, 0.055),
-            (0.62, 0.62, 0.025), (0.10, 0.39, 0.41, 1),
-        )
-
-    def _build_targets(self) -> None:
+    def _spawn_targets(self) -> None:
         positions = [
-            (-8.4, 4.2), (-4.2, 8.7), (0.0, 9.1),
-            (4.4, 8.2), (8.3, 4.2), (0.0, 4.1),
+            (-8.3, 5.2), (-4.2, 8.4), (0.0, 8.9),
+            (4.2, 8.4), (8.3, 5.2), (0.0, 3.9),
         ]
         for index, (x, y) in enumerate(positions):
             node = build_drone_model(self.app.loader, self.root, index)
-            node.setPos(x, y, 2.0 + (index % 2) * 0.35)
+            node.setPos(x, y, 2.3 + (index % 2) * 0.35)
             target = {
                 "id": index,
                 "node": node,
                 "base": (x, y),
-                "phase": index * 0.91,
+                "phase": index * 0.83,
                 "active": True,
-                "radius": 0.82,
+                "radius": 0.74,
             }
             self.targets.append(target)
 
             self._sphere(
-                self.root, "target-floor-marker",
-                (x, y, 0.06), (0.60, 0.60, 0.022),
-                (0.07, 0.29, 0.31, 1),
+                self.root, "target-floor-ring", (x, y, 0.065),
+                (0.48, 0.48, 0.025), (0.06, 0.25, 0.27, 1),
             )
 
-    # ------------------------------------------------------------------
-    # HUD and controls
-    # ------------------------------------------------------------------
+            def update_target(dt, item=target):
+                if not item["active"]:
+                    return
+                bx, by = item["base"]
+                phase = item["phase"]
+                height = 2.3 + math.sin(self.elapsed * 1.8 + phase) * 0.23
+                drift = math.sin(self.elapsed * 0.7 + phase) * 0.18
+                item["node"].setPos(bx + drift, by, height)
+                item["node"].setH(self.elapsed * 36.0 + phase * 25.0)
 
-    def _add_text(
-        self,
-        text: str,
-        pos: tuple[float, float],
-        scale: float,
-        color: tuple[float, float, float, float] | None = None,
-        align: int = TextNode.ALeft,
-    ):
+            self.entities.add("target-%02d" % index, node, update_target)
+
+    # ==================================================================
+    # HUD and touch layout
+    # ==================================================================
+
+    def _text(self, text, pos, scale, color=None, align=TextNode.ALeft):
         item = OnscreenText(
             text=text,
             pos=pos,
@@ -373,48 +308,29 @@ class CSMobileGame:
         self.ui.append(item)
         return item
 
-    def _add_panel(
-        self,
-        pos: tuple[float, float, float],
-        frame_size: tuple[float, float, float, float],
-        color: tuple[float, float, float, float],
-    ):
-        panel = DirectFrame(
+    def _panel(self, pos, frame_size, color):
+        item = DirectFrame(
             parent=self.app.aspect2d,
             frameColor=color,
             frameSize=frame_size,
             pos=pos,
             relief=1,
         )
-        self.ui.append(panel)
-        return panel
+        self.ui.append(item)
+        return item
 
-    def _add_button(
-        self,
-        label: str,
-        pos: tuple[float, float, float],
-        width: float,
-        height: float,
-        command,
-        accent: bool = False,
-    ):
-        """Create a button with an explicit size and no inherited scaling."""
-        if accent:
-            frame_color = (0.73, 0.48, 0.20, 0.98)
-            text_color = (0.035, 0.065, 0.075, 1)
-        else:
-            frame_color = (0.075, 0.13, 0.16, 0.96)
-            text_color = self.COLORS["white"]
-
-        button = DirectButton(
+    def _button(self, label, pos, width, height, command, accent=False):
+        frame = (0.70, 0.46, 0.18, 0.97) if accent else (0.055, 0.11, 0.14, 0.94)
+        foreground = (0.035, 0.06, 0.07, 1) if accent else self.COLORS["white"]
+        item = DirectButton(
             parent=self.app.aspect2d,
             text=label,
-            text_scale=0.034,
-            text_fg=text_color,
+            text_scale=0.030,
+            text_fg=foreground,
             text_align=TextNode.ACenter,
-            text_pos=(0, -0.012),
+            text_pos=(0, -0.010),
             frameSize=(-width / 2, width / 2, -height / 2, height / 2),
-            frameColor=frame_color,
+            frameColor=frame,
             borderWidth=(0.004, 0.004),
             relief=1,
             pos=pos,
@@ -422,358 +338,215 @@ class CSMobileGame:
             command=command,
             pressEffect=True,
         )
-        self.ui.append(button)
-        return button
+        self.ui.append(item)
+        return item
 
     def _build_hud(self) -> None:
-        """Build a compact HUD with responsive left/right control clusters."""
-        self.aspect = self._read_aspect()
-        left_edge = -self.aspect + 0.10
-        right_edge = self.aspect - 0.10
+        aspect = max(0.72, float(self.app.getAspectRatio()))
+        left = -aspect + 0.10
+        right = aspect - 0.10
 
-        self.score_text = self._add_text(
-            "SCORE  0000", (left_edge, 0.91), 0.044,
-            self.COLORS["white"],
-        )
-        self.health_text = self._add_text(
-            "HEALTH  100", (left_edge, 0.83), 0.029,
-            self.COLORS["teal"],
-        )
-        self.stage_text = self._add_text(
-            "CSMOBILE  /  TRAINING ARENA",
-            (0, 0.92), 0.028, self.COLORS["muted"],
-            TextNode.ACenter,
-        )
-        self.target_text = self._add_text(
-            "TARGETS  06", (0, 0.86), 0.023,
-            self.COLORS["muted"], TextNode.ACenter,
-        )
+        self.score_text = self._text("SCORE  0000", (left, 0.92), 0.040)
+        self.health_text = self._text("HEALTH  100", (left, 0.85), 0.025, self.COLORS["teal"])
+        self.target_text = self._text("TARGETS  06", (right, 0.92), 0.027, self.COLORS["white"], TextNode.ARight)
+        self._button("MENU", (right - 0.14, 0, 0.82), 0.28, 0.09, self._toggle_pause)
 
-        # The top-right menu button has a fixed, deliberately small frame.
-        self._add_button(
-            "MENU", (right_edge - 0.13, 0, 0.89),
-            0.30, 0.085, self.app._return_to_menu,
-        )
+        # Center reticle is assembled from plain ASCII to avoid missing glyphs.
+        self._text("+", (0, -0.035), 0.034, self.COLORS["teal"], TextNode.ACenter)
+        self._panel((0, 0, 0.775), (-aspect + 0.06, aspect - 0.06, -0.003, 0.003), (0.14, 0.26, 0.29, 0.65))
 
-        # Left side: four clearly labelled movement buttons.
-        left_x = -self.aspect + 0.34
-        self._add_text(
-            "MOVE", (left_x, -0.48), 0.022,
-            self.COLORS["muted"], TextNode.ACenter,
-        )
-        self._add_button(
-            "UP", (left_x, 0, -0.61),
-            0.17, 0.105, lambda: self._touch_move(1, 0),
-        )
-        self._add_button(
-            "LEFT", (left_x - 0.19, 0, -0.76),
-            0.17, 0.105, lambda: self._touch_move(0, -1),
-        )
-        self._add_button(
-            "RIGHT", (left_x + 0.19, 0, -0.76),
-            0.17, 0.105, lambda: self._touch_move(0, 1),
-        )
-        self._add_button(
-            "DOWN", (left_x, 0, -0.91),
-            0.17, 0.105, lambda: self._touch_move(-1, 0),
-        )
+        # Touch movement pad: discrete taps are reliable on touch screens.
+        left_x = -aspect + 0.31
+        pad_y = -0.72
+        self._text("MOVE", (left_x, -0.48), 0.018, self.COLORS["muted"], TextNode.ACenter)
+        self._button("UP", (left_x, 0, pad_y + 0.15), 0.16, 0.10, lambda: self._touch_move(1, 0))
+        self._button("LEFT", (left_x - 0.15, 0, pad_y), 0.16, 0.10, lambda: self._touch_move(0, -1))
+        self._button("RIGHT", (left_x + 0.15, 0, pad_y), 0.16, 0.10, lambda: self._touch_move(0, 1))
+        self._button("DOWN", (left_x, 0, pad_y - 0.15), 0.16, 0.10, lambda: self._touch_move(-1, 0))
 
-        # Right side: rotate and pulse controls.
-        right_x = self.aspect - 0.34
-        self._add_text(
-            "AIM", (right_x, -0.48), 0.022,
-            self.COLORS["muted"], TextNode.ACenter,
+        # Right pad: aim controls and abstract pulse action.
+        right_x = aspect - 0.31
+        self._text("LOOK", (right_x, -0.48), 0.018, self.COLORS["muted"], TextNode.ACenter)
+        self._button("UP", (right_x, 0, pad_y + 0.15), 0.16, 0.10, lambda: self._look(0, -self.LOOK_STEP))
+        self._button("LEFT", (right_x - 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(-self.LOOK_STEP, 0))
+        self._button("RIGHT", (right_x + 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(self.LOOK_STEP, 0))
+        self._button("DOWN", (right_x, 0, pad_y - 0.15), 0.16, 0.10, lambda: self._look(0, self.LOOK_STEP))
+        self._button("PULSE", (0, 0, -0.88), 0.32, 0.12, self._fire, accent=True)
+
+        self.status_text = self._text(
+            "WASD MOVE  |  ARROWS LOOK  |  SPACE PULSE",
+            (0, -0.975), 0.016, self.COLORS["muted"], TextNode.ACenter,
         )
-        self._add_button(
-            "TURN -", (right_x - 0.16, 0, -0.61),
-            0.21, 0.105, lambda: self._turn(-self.TURN_STEP),
-        )
-        self._add_button(
-            "TURN +", (right_x + 0.16, 0, -0.61),
-            0.21, 0.105, lambda: self._turn(self.TURN_STEP),
-        )
-        self._add_button(
-            "PULSE", (right_x, 0, -0.82),
-            0.38, 0.13, self._fire, accent=True,
-        )
-
-        self.status_text = self._add_text(
-            "WASD: MOVE    Q/E: TURN    SPACE: PULSE",
-            (0, -0.965), 0.018, self.COLORS["muted"],
-            TextNode.ACenter,
-        )
-
-        # Thin HUD separators are intentionally small and cannot cover the
-        # 3D view even on a 4:3 window.
-        self._add_panel(
-            (0, 0, 0.785),
-            (-self.aspect + 0.08, self.aspect - 0.08, -0.004, 0.004),
-            (0.16, 0.28, 0.30, 0.58),
-        )
-
-    # ------------------------------------------------------------------
-    # Input handling
-    # ------------------------------------------------------------------
-
-    def _bind_input(self) -> None:
-        key_map = {
-            "w": "forward",
-            "s": "backward",
-            "a": "left",
-            "d": "right",
-        }
-        self.key_map = key_map
-
-        for key in key_map:
-            self.app.accept(key, self._set_key, [key, True])
-            self.app.accept(key + "-up", self._set_key, [key, False])
-
-        self.app.accept("q", self._turn, [-self.TURN_STEP])
-        self.app.accept("e", self._turn, [self.TURN_STEP])
-        self.app.accept("space", self._fire)
-        self.app.accept("escape", self._toggle_pause)
-
-    def _set_key(self, key: str, pressed: bool) -> None:
-        if pressed:
-            self.keys.add(key)
-        else:
-            self.keys.discard(key)
 
     def _touch_move(self, forward: float, strafe: float) -> None:
-        """Move a fixed, comfortable step when a mobile control is tapped."""
         if self.paused or self.destroyed:
             return
-        self._translate_player(
-            forward * self.TOUCH_STEP,
-            strafe * self.TOUCH_STEP,
-        )
+        self.camera_controller.step_move(forward, strafe, self.world.is_blocked)
+        self.camera_controller.update_presentation(1.0 / 60.0)
 
-    def _translate_player(self, forward_amount: float, strafe_amount: float) -> None:
-        orientation = self.player.getQuat(self.root)
-        forward = orientation.getForward()
-        right = orientation.getRight()
-
-        dx = forward.x * forward_amount + right.x * strafe_amount
-        dy = forward.y * forward_amount + right.y * strafe_amount
-
-        x, y, z = self.player.getPos()
-        new_x = max(-self.ARENA_LIMIT, min(self.ARENA_LIMIT, x + dx))
-        new_y = max(-self.ARENA_LIMIT, min(self.ARENA_LIMIT, y + dy))
-        self.player.setPos(new_x, new_y, z)
-        self.player_marker.setPos(new_x, new_y, 0.055)
-
-    def _turn(self, amount: float) -> None:
+    def _look(self, yaw: float, pitch: float) -> None:
         if self.paused or self.destroyed:
             return
-        self.yaw = (self.yaw + amount) % 360.0
-        self.player.setH(self.yaw)
+        self.camera_controller.rotate(yaw, pitch)
 
-    # ------------------------------------------------------------------
-    # Pulse and target interaction
-    # ------------------------------------------------------------------
+    # ==================================================================
+    # Pulse/target arcade interactions
+    # ==================================================================
 
     def _fire(self) -> None:
         if self.paused or self.destroyed:
             return
-        if self.elapsed - self.last_fire_time < self.PULSE_COOLDOWN:
+        if self.elapsed - self.last_pulse_time < self.PULSE_COOLDOWN:
             return
-        self.last_fire_time = self.elapsed
+        self.last_pulse_time = self.elapsed
 
-        direction = self.player.getQuat(self.root).getForward()
-        start = (
-            self.player.getPos(self.root)
-            + direction * 0.78
-            + Vec3(0, 0, 1.35)
-        )
+        direction = self.app.camera.getQuat(self.app.render).getForward()
+        direction.normalize()
+        origin = self.camera_controller.position + direction * 0.62
         pulse = self._sphere(
-            self.root, "energy-pulse", tuple(start),
-            (0.105, 0.105, 0.105), self.COLORS["pulse"],
+            self.root,
+            "energy-pulse",
+            tuple(origin),
+            (0.095, 0.095, 0.095),
+            self.COLORS["pulse"],
         )
+        self.pulses.append({"node": pulse, "direction": Vec3(direction), "life": self.PULSE_LIFETIME})
 
-        self.projectiles.append({
-            "node": pulse,
-            "direction": Vec3(direction),
-            "life": 1.35,
-        })
+        while len(self.pulses) > self.MAX_PULSES:
+            old = self.pulses.pop(0)
+            old["node"].removeNode()
+        self.status_text.setText("ENERGY PULSE RELEASED")
 
-        while len(self.projectiles) > self.MAX_PULSES:
-            oldest = self.projectiles.pop(0)
-            oldest["node"].removeNode()
-
-        self.status_text.setText("PULSE SENT  /  TAG THE FLOATING TARGETS")
-
-    def _update_projectiles(self, dt: float) -> None:
-        for pulse in tuple(self.projectiles):
+    def _update_pulses(self, dt: float) -> None:
+        for pulse in tuple(self.pulses):
             node = pulse["node"]
-            position = node.getPos(self.root)
-            position += pulse["direction"] * (self.PULSE_SPEED * dt)
+            position = node.getPos(self.root) + pulse["direction"] * (self.PULSE_SPEED * dt)
             node.setPos(position)
             pulse["life"] -= dt
 
-            hit_target = None
+            tagged = None
             for target in self.targets:
                 if not target["active"]:
                     continue
-                target_position = target["node"].getPos(self.root)
-                if (target_position - position).length() <= target["radius"]:
-                    hit_target = target
+                target_pos = target["node"].getPos(self.root)
+                if (target_pos - position).length() <= target["radius"]:
+                    tagged = target
                     break
 
-            if hit_target is not None:
-                self._on_target_tagged(hit_target)
-                pulse["life"] = 0
+            if tagged is not None:
+                self._tag_target(tagged)
+                pulse["life"] = 0.0
 
-            if pulse["life"] <= 0 or abs(position.x) > 15 or abs(position.y) > 15:
+            if pulse["life"] <= 0.0 or abs(position.x) > 14 or abs(position.y) > 14:
                 node.removeNode()
-                if pulse in self.projectiles:
-                    self.projectiles.remove(pulse)
+                if pulse in self.pulses:
+                    self.pulses.remove(pulse)
 
-    def _on_target_tagged(self, target: dict[str, Any]) -> None:
+    def _tag_target(self, target: dict[str, Any]) -> None:
         target["active"] = False
         target["node"].hide()
         self.score += 100
-        self._update_hud_values()
-        self.status_text.setText("TARGET TAGGED  /  +100 POINTS")
-        self._schedule_target_respawn(target)
+        self._refresh_hud()
+        self.status_text.setText("TARGET TAGGED  /  +100")
+        self._schedule_respawn(target)
 
-    def _schedule_target_respawn(self, target: dict[str, Any]) -> None:
-        task_name = "csmobile-respawn-target-%d" % target["id"]
-        if task_name in self.respawn_tasks:
-            self.app.taskMgr.remove(task_name)
-            self.respawn_tasks.discard(task_name)
-
+    def _schedule_respawn(self, target: dict[str, Any]) -> None:
+        task_name = "csmobile-fps-respawn-%d" % target["id"]
         self.respawn_tasks.add(task_name)
 
         def respawn(task):
             self.respawn_tasks.discard(task_name)
             if self.destroyed:
                 return task.done
-
             x = random.uniform(-8.8, 8.8)
-            y = random.uniform(1.8, 9.8)
+            y = random.uniform(2.2, 9.2)
             target["base"] = (x, y)
-            target["node"].setPos(x, y, 2.0)
-            target["node"].setH(0)
+            target["node"].setPos(x, y, 2.3)
             target["node"].show()
             target["active"] = True
-            self._update_hud_values()
+            self._refresh_hud()
             return task.done
 
-        self.app.taskMgr.doMethodLater(1.15, respawn, task_name)
+        self.app.taskMgr.doMethodLater(1.1, respawn, task_name)
 
-    # ------------------------------------------------------------------
-    # Camera, animation and main update loop
-    # ------------------------------------------------------------------
+    def _refresh_hud(self) -> None:
+        remaining = sum(1 for item in self.targets if item["active"])
+        self.score_text.setText("SCORE  %04d" % self.score)
+        self.health_text.setText("HEALTH  %03d" % self.health)
+        self.target_text.setText("TARGETS  %02d" % remaining)
 
-    def _update_player_from_keyboard(self, dt: float) -> None:
+    # ==================================================================
+    # Main update and pause flow
+    # ==================================================================
+
+    def _update_keyboard(self, dt: float) -> None:
         if self.paused:
             return
 
-        forward_axis = float("w" in self.keys) - float("s" in self.keys)
-        strafe_axis = float("d" in self.keys) - float("a" in self.keys)
-        magnitude = math.hypot(forward_axis, strafe_axis)
+        input_state = self.app.input
+        forward_axis = float(input_state.is_held("forward")) - float(input_state.is_held("backward"))
+        strafe_axis = float(input_state.is_held("right")) - float(input_state.is_held("left"))
+        yaw_axis = float(input_state.is_held("look_right")) - float(input_state.is_held("look_left"))
+        pitch_axis = float(input_state.is_held("look_up")) - float(input_state.is_held("look_down"))
 
-        if magnitude <= 0:
-            return
-
-        forward_axis /= magnitude
-        strafe_axis /= magnitude
-        distance = self.PLAYER_SPEED * dt
-
-        self._translate_player(
-            forward_axis * distance,
-            strafe_axis * distance,
+        self.camera_controller.move(
+            forward_axis,
+            strafe_axis,
+            dt,
+            self.world.is_blocked,
         )
-
-    def _update_camera(self, dt: float) -> None:
-        x, y, _ = self.player.getPos()
-        forward = self.player.getQuat(self.root).getForward()
-
-        desired = Vec3(
-            x - forward.x * self.camera_distance,
-            y - forward.y * self.camera_distance,
-            self.camera_height,
-        )
-        current = self.app.camera.getPos()
-        blend = 1.0 - math.exp(-self.camera_smoothing * dt)
-        self.app.camera.setPos(current + (desired - current) * blend)
-
-        look_at = Vec3(
-            x + forward.x * 2.0,
-            y + forward.y * 2.0,
-            1.12,
-        )
-        self.app.camera.lookAt(look_at)
-
-    def _update_targets(self) -> None:
-        for target in self.targets:
-            if not target["active"]:
-                continue
-            x, y = target["base"]
-            phase = target["phase"]
-            bob = math.sin(self.elapsed * 1.8 + phase) * 0.24
-            sway = math.sin(self.elapsed * 0.65 + phase) * 0.20
-            target["node"].setPos(x + sway, y, 2.0 + bob)
-            target["node"].setH(self.elapsed * 32.0 + phase * 25.0)
-
-    def _update_hud_values(self) -> None:
-        active_count = sum(1 for target in self.targets if target["active"])
-        self.score_text.setText("SCORE  %04d" % self.score)
-        self.health_text.setText("HEALTH  %03d" % self.health)
-        self.target_text.setText("TARGETS  %02d" % active_count)
+        if yaw_axis or pitch_axis:
+            self.camera_controller.rotate(
+                yaw_axis * 110.0 * dt,
+                -pitch_axis * 85.0 * dt,
+            )
+        self.camera_controller.update_presentation(dt)
 
     def _update(self, task):
         if self.destroyed:
             return task.done
-
         dt = min(max(float(self.app.delta_time), 0.0), 0.05)
         if self.paused:
             return task.cont
 
         self.elapsed += dt
-        self._update_player_from_keyboard(dt)
-        self._update_targets()
-        self._update_projectiles(dt)
-        self._update_camera(dt)
+        self._update_keyboard(dt)
+        self.entities.update(dt)
+        self._update_pulses(dt)
         return task.cont
-
-    # ------------------------------------------------------------------
-    # Pause overlay
-    # ------------------------------------------------------------------
 
     def _toggle_pause(self) -> None:
         if self.destroyed:
             return
         if self.paused:
-            self._close_pause_panel()
+            self._close_pause()
         else:
-            self._open_pause_panel()
+            self._open_pause()
 
-    def _open_pause_panel(self) -> None:
+    def _open_pause(self) -> None:
         if getattr(self, "pause_panel", None) is not None:
             return
         self.paused = True
-        self.keys.clear()
-
+        self.app.input.clear()
         self.pause_panel = DirectFrame(
             parent=self.app.aspect2d,
-            frameColor=(0.015, 0.035, 0.045, 0.94),
-            frameSize=(-0.47, 0.47, -0.35, 0.35),
+            frameColor=(0.012, 0.030, 0.040, 0.94),
+            frameSize=(-0.46, 0.46, -0.34, 0.34),
             pos=(0, 0, 0),
             relief=1,
         )
         self.pause_title = OnscreenText(
-            text="GAME PAUSED",
+            text="PAUSED",
             pos=(0, 0.19),
-            scale=0.060,
+            scale=0.065,
             fg=self.COLORS["white"],
             align=TextNode.ACenter,
             parent=self.app.aspect2d,
         )
         self.pause_hint = OnscreenText(
-            text="Take a break or return to the main menu.",
+            text="Training session paused",
             pos=(0, 0.08),
-            scale=0.026,
+            scale=0.028,
             fg=self.COLORS["muted"],
             align=TextNode.ACenter,
             parent=self.app.aspect2d,
@@ -781,14 +554,14 @@ class CSMobileGame:
         self.pause_resume = DirectButton(
             parent=self.app.aspect2d,
             text="RESUME",
-            text_scale=0.040,
+            text_scale=0.04,
             text_fg=(0.03, 0.06, 0.07, 1),
             text_pos=(0, -0.012),
             frameSize=(-0.22, 0.22, -0.06, 0.06),
             frameColor=(0.73, 0.48, 0.20, 1),
             pos=(0, 0, -0.06),
             scale=1,
-            command=self._close_pause_panel,
+            command=self._close_pause,
             pressEffect=True,
         )
         self.pause_menu = DirectButton(
@@ -805,42 +578,43 @@ class CSMobileGame:
             pressEffect=True,
         )
 
-    def _close_pause_panel(self) -> None:
+    def _close_pause(self) -> None:
         self.paused = False
-        for name in ("pause_panel", "pause_title", "pause_hint",
-                     "pause_resume", "pause_menu"):
+        for name in ("pause_panel", "pause_title", "pause_hint", "pause_resume", "pause_menu"):
             item = getattr(self, name, None)
             if item is not None:
                 item.destroy()
                 setattr(self, name, None)
 
-    # ------------------------------------------------------------------
-    # Resource cleanup
-    # ------------------------------------------------------------------
+    # ==================================================================
+    # Cleanup
+    # ==================================================================
 
     def destroy(self) -> None:
-        """Remove tasks, input bindings, UI and scene nodes."""
         if self.destroyed:
             return
         self.destroyed = True
         self.paused = True
 
-        self.app.taskMgr.remove("csmobile-gameplay-update")
+        self.app.taskMgr.remove("csmobile-fps-update")
         for task_name in tuple(self.respawn_tasks):
             self.app.taskMgr.remove(task_name)
         self.respawn_tasks.clear()
 
-        for key in ("w", "a", "s", "d", "q", "e", "space", "escape"):
+        self.app.input.clear()
+        for key, _action in self._active_keys:
             self.app.ignore(key)
-        for key in ("w", "a", "s", "d"):
             self.app.ignore(key + "-up")
+        for key in self._action_keys:
+            self.app.ignore(key)
 
-        self._close_pause_panel()
+        self._close_pause()
         for item in self.ui:
             item.destroy()
         self.ui.clear()
 
-        for pulse in self.projectiles:
+        for pulse in self.pulses:
             pulse["node"].removeNode()
-        self.projectiles.clear()
+        self.pulses.clear()
+        self.entities.clear(remove_nodes=False)
         self.root.removeNode()
