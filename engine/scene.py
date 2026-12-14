@@ -5,8 +5,7 @@ import math
 
 from direct.gui.DirectGui import DirectButton
 from direct.gui.OnscreenText import OnscreenText
-from direct.showbase.ShowBase import ShowBase
-from direct.showbase.ShowBaseGlobal import globalClock
+from engine.dtge import DTGEApplication, DTGEConfig
 from panda3d.core import (
     AmbientLight,
     DirectionalLight,
@@ -16,15 +15,11 @@ from panda3d.core import (
 )
 
 
-class CSMobileScene(ShowBase):
+class CSMobileScene(DTGEApplication):
     """Android-ready Panda3D menu scene using only built-in geometry."""
 
     def __init__(self) -> None:
-        super().__init__()
-        self.setWindowTitle("CSMobile")
-        self.disableMouse()
-        self.setBackgroundColor(0.035, 0.052, 0.057, 1)
-        self.setFrameRateMeter(False)
+        super().__init__(DTGEConfig(title="CSMobile", background=(0.035, 0.052, 0.057, 1)))
 
         props = WindowProperties()
         props.setTitle("CSMobile")
@@ -32,12 +27,23 @@ class CSMobileScene(ShowBase):
 
         self.elapsed = 0.0
         self.notice: OnscreenText | None = None
+        self._show_boot_splash()
 
         self._setup_lighting()
         self._build_environment()
         self.character = self._build_character()
         self._build_interface()
         self.taskMgr.add(self._animate_scene, "csmobile-menu-animation")
+        self.taskMgr.doMethodLater(1.25, self._hide_boot_splash, "dtge-hide-boot-splash")
+
+    def _show_boot_splash(self) -> None:
+        self.boot_splash = OnscreenText(text="CSMOBILE\\n\\nDTGE / DAN1IL TEAM GAME ENGINE\\nINITIALIZING", pos=(0, 0.05), scale=0.055, fg=(0.91, 0.72, 0.36, 1), align=TextNode.ACenter, mayChange=False)
+
+    def _hide_boot_splash(self, task):
+        if self.boot_splash is not None:
+            self.boot_splash.destroy()
+            self.boot_splash = None
+        return task.done
 
     def _setup_lighting(self) -> None:
         ambient = AmbientLight("menu-ambient")
@@ -220,7 +226,7 @@ class CSMobileScene(ShowBase):
         return task.done
 
     def _animate_scene(self, task):
-        dt = globalClock.getDt()
+        dt = self.delta_time
         self.elapsed += min(dt, 0.05)
         self.character.setH(math.sin(self.elapsed * 0.38) * 5.0)
         self.character.setZ(math.sin(self.elapsed * 1.2) * 0.018)
