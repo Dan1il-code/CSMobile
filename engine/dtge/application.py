@@ -1,4 +1,4 @@
-"""DTGE application base class and runtime configuration."""
+"""DTGE application base class and runtime services."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -10,6 +10,8 @@ from direct.showbase.ShowBaseGlobal import globalClock
 from panda3d.core import WindowProperties
 
 from .assets import AssetManager
+from .clock import DTGEClock
+from .input import DTGEInput
 
 
 @dataclass(frozen=True)
@@ -18,29 +20,35 @@ class DTGEConfig:
     background: tuple[float, float, float, float] = (0.035, 0.052, 0.057, 1.0)
     window_type: str | None = None
     show_frame_rate: bool = False
+    max_frame_delta: float = 0.1
 
 
 class DTGEApplication(ShowBase):
     """Common Panda3D runtime used by CSMobile and future DTGE projects."""
 
     ENGINE_NAME = "DTGE"
-    ENGINE_VERSION = "0.1.0"
+    ENGINE_VERSION = "0.2.0"
 
     def __init__(self, config: DTGEConfig | None = None) -> None:
         self.dtge_config = config or DTGEConfig()
         super().__init__(windowType=self.dtge_config.window_type)
         self.disableMouse()
+
         if self.win is not None:
             window_properties = WindowProperties()
             window_properties.setTitle(self.dtge_config.title)
             self.win.requestProperties(window_properties)
+
         self.setBackgroundColor(*self.dtge_config.background)
         self.setFrameRateMeter(self.dtge_config.show_frame_rate)
 
         self.project_root = Path(__file__).resolve().parents[2]
         self.assets = AssetManager(self.project_root)
+        self.clock = DTGEClock(self.dtge_config.max_frame_delta)
+        self.input = DTGEInput(self)
         self.elapsed_time = 0.0
         self.delta_time = 0.0
+        self.fps = 0.0
         self._dtge_update_callbacks: list[Callable[[float], None]] = []
         self.taskMgr.add(self._dtge_tick, "dtge-runtime-tick")
 
@@ -54,8 +62,17 @@ class DTGEApplication(ShowBase):
             self._dtge_update_callbacks.remove(callback)
 
     def _dtge_tick(self, task):
-        self.delta_time = min(globalClock.getDt(), 0.1)
-        self.elapsed_time += self.delta_time
+        snapshot = self.clock.tick(globalClock.getDt())
+        self.delta_time = snapshot.delta_time
+        self.elapsed_time = snapshot.elapsed_time
+        self.fps = snapshot.fps
         for callback in tuple(self._dtge_update_callbacks):
             callback(self.delta_time)
         return task.cont
+
+    def destroy(self) -> None:
+        """Release DTGE input and callbacks before destroying Panda3D."""
+        self.input.destroy()
+        self._dtge_update_callbacks.clear()
+        self.taskMgr.remove("dtge-runtime-tick")
+        super().destroy()
