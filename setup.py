@@ -12,6 +12,7 @@ setup(
     version="0.2.0",
     options={
         "build_apps": {
+            "requirements_path": "android-requirements.txt",
             "application_id": "com.dan1ilcode.csmobile",
             "android_version_code": 2,
             "platforms": ["android"],
