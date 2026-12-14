@@ -73,7 +73,16 @@ class CSMobileScene(DTGEApplication):
             movie.setLoopCount(1)
             maker = CardMaker("csmobile-intro-video")
             aspect = max(0.75, float(self.getAspectRatio()))
-            maker.setFrame(-aspect, aspect, -1.0, 1.0)
+            video_aspect = aspect
+            try:
+                video_aspect = max(0.2, float(movie.getXSize()) / max(1.0, float(movie.getYSize())))
+            except Exception:
+                pass
+            if video_aspect > aspect:
+                half_height = aspect / video_aspect
+                maker.setFrame(-aspect, aspect, -half_height, half_height)
+            else:
+                maker.setFrame(-video_aspect, video_aspect, -1.0, 1.0)
             card = self.aspect2d.attachNewNode(maker.generate())
             card.setTexture(movie)
             card.setDepthTest(False)
