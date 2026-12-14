@@ -1,4 +1,4 @@
-"""DTGE — Dan1il Team Game Engine 0.3.0."""
+"""DTGE — Dan1il Team Game Engine 0.4.0."""
 from .application import DTGEApplication, DTGEConfig
 from .assets import AssetManager
 from .audio import DTGEAudioManager
@@ -7,25 +7,15 @@ from .clock import ClockSnapshot, DTGEClock, FixedStepClock
 from .entities import EntityRecord, EntityRegistry
 from .graphics import DTGEGraphicsSettings
 from .input import DTGEInput
+from .optimization import DTGEOptimizer, PerformanceSnapshot
+from .rt import DTGERayTracing, RayTracingStatus
 from .scenes import DTGESceneManager
 from .world import CollisionBox, CollisionWorld
+from . import rt
 
-__version__ = "0.3.0"
-
-__all__ = [
-    "DTGEApplication",
-    "DTGEConfig",
-    "AssetManager",
-    "DTGEAudioManager",
-    "FirstPersonCamera",
-    "ClockSnapshot",
-    "DTGEClock",
-    "FixedStepClock",
-    "EntityRecord",
-    "EntityRegistry",
-    "DTGEGraphicsSettings",
-    "DTGEInput",
-    "DTGESceneManager",
-    "CollisionBox",
-    "CollisionWorld",
-]
+__version__="0.4.0"
+__all__=["DTGEApplication","DTGEConfig","AssetManager","DTGEAudioManager",
+"FirstPersonCamera","ClockSnapshot","DTGEClock","FixedStepClock","EntityRecord",
+"EntityRegistry","DTGEGraphicsSettings","DTGEInput","DTGEOptimizer",
+"PerformanceSnapshot","DTGERayTracing","RayTracingStatus","DTGESceneManager",
+"CollisionBox","CollisionWorld","rt"]
