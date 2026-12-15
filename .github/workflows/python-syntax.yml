@@ -57,7 +57,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install Panda3D runtime
-        run: python -m pip install --pre "panda3d>=1.11.0"
+        run: python -m pip install --pre --extra-index-url https://archive.panda3d.org/ "panda3d==1.11.0.dev4085+shaderpipeline.388"
 
       - name: Import and run native menu-to-game flow without a display
         run: python -m unittest discover -s tests -p "test_panda3d_smoke.py" -v
