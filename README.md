@@ -163,6 +163,7 @@ blender --background --python tools/create_character_blender.py
 - [**RalseiFan67**](https://github.com/RalseiFan67) — team contributor; development.
 - **ChatGPT (OpenAI)** — AI-assisted coding, debugging, architecture suggestions, and documentation.
 - **Claude (Antropic) (Added by [**RalseiFan67**](https://github.com/RalseiFan67))** - AI-assisted coding.
+- **Kimi (MoonshotAI)** - AI-assisted coding.
 
 ## Team workflow
 
