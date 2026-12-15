@@ -1,4 +1,4 @@
-name: Python syntax check
+name: Python validation
 
 on:
   push:
@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 jobs:
-  syntax:
-    name: Compile Python sources
+  python-validation:
+    name: Python 3.13 compile and core regression tests
     runs-on: ubuntu-latest
     steps:
       - name: Configure Git object format
@@ -23,5 +23,41 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Compile application modules
-        run: python -m compileall -q main.py engine models setup.py
+      - name: Compile all Python modules
+        run: python -m compileall -q main.py engine models setup.py tests
+
+      - name: Verify the intro video asset
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          video = Path("intro.mp4")
+          assert video.is_file(), "intro.mp4 is missing from the repository"
+          assert video.stat().st_size > 1_000_000, "intro.mp4 appears truncated"
+          data = video.open("rb").read(16)
+          assert data[4:8] == b"ftyp", "intro.mp4 is not an ISO Base Media MP4 file"
+          print(f"intro.mp4 OK ({video.stat().st_size:,} bytes)")
+          PY
+
+      - name: Run DTGE core regression tests
+        run: python -m unittest discover -s tests -p "test_dtge_core.py" -v
+
+  panda3d-smoke:
+    name: Panda3D headless application smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Panda3D runtime
+        run: python -m pip install --pre --extra-index-url https://archive.panda3d.org/ "panda3d==1.11.0.dev4085+shaderpipeline.388"
+
+      - name: Import and run native menu-to-game flow without a display
+        run: python -m unittest discover -s tests -p "test_panda3d_smoke.py" -v
