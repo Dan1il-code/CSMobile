@@ -135,9 +135,10 @@ if errorlevel 1 (
     echo [ERROR] Could not update Python build tools.
     goto :failed
 )
-py -3.13 -m pip install --pre --upgrade panda3d
+py -3.13 -m pip install --pre --upgrade --extra-index-url https://archive.panda3d.org/ "panda3d==1.11.0.dev4085+shaderpipeline.388"
 if errorlevel 1 (
-    echo [ERROR] Could not install a Panda3D 1.11-capable host build.
+    echo [ERROR] Could not install the Panda3D 1.11 host build from the official development index.
+    echo Check your internet connection and Python 3.13 wheel compatibility.
     goto :failed
 )
 
