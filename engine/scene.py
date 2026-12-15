@@ -493,6 +493,8 @@ class CSMobileScene(DTGEApplication):
             item.show()
 
     def _build_logo(self):
+        if self.win is None:
+            return
         logo_path = self.assets.path("logo.png")
         if not logo_path.is_file():
             return
@@ -529,8 +531,9 @@ class CSMobileScene(DTGEApplication):
         self.scenes.set_active("menu")
         for item in self.menu_ui:
             item.show()
-        self.camLens.setFov(40)
-        self.camLens.setNearFar(0.1, 1000.0)
+        if self.camLens is not None:
+            self.camLens.setFov(40)
+            self.camLens.setNearFar(0.1, 1000.0)
         self.camera.setPos(0, -10.5, 3.05)
         self.camera.lookAt(0.25, 0.1, 1.55)
         self.taskMgr.add(self._animate_scene, "csmobile-menu-animation")
