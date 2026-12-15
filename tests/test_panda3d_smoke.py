@@ -15,10 +15,13 @@ class Panda3DSmokeTests(unittest.TestCase):
             self.assertEqual(app.scenes.active_name, "menu")
             self.assertIsNone(app.game)
 
-            # Verify Panda3D can actually identify the repository's MP4 stream.
+            # Verify Panda3D can decode and start the repository's MP4 stream.
+            # Force silent mode: this headless runner has no audio device.
+            app.audio.load_sound = lambda _path: None
             self.assertTrue(app._play_intro(), "Panda3D could not load intro.mp4")
             self.assertIsNotNone(app.intro_texture)
             self.assertGreater(app.intro_duration, 0.0)
+            self.assertTrue(app.intro_texture.is_playing(), "intro.mp4 did not start playing")
             self.assertGreater(app.intro_texture.get_video_width(), 0)
             self.assertGreater(app.intro_texture.get_video_height(), 0)
             app._finish_intro()
