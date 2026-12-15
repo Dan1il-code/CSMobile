@@ -32,6 +32,10 @@ class Panda3DSmokeTests(unittest.TestCase):
             self.assertEqual(app.scenes.active_name, "gameplay")
 
             game = app.game
+            drone_nodes = [entry["node"] for entry in game.targets]
+            self.assertTrue(all(not node.find("**/drone-scan-ring").isEmpty() for node in drone_nodes))
+            self.assertTrue(drone_nodes[2].find("**/drone-core-body").isEmpty() is False)
+            self.assertTrue(drone_nodes[0].find("**/drone-core-body").isEmpty())
             target = game.targets[-1]
             target["node"].setPos(0.0, -1.0, 1.70)
             from panda3d.core import Vec3
