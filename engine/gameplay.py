@@ -66,6 +66,7 @@ class CSMobileGame:
         self.session_recorded = False
         self.last_scan_time = -10.0
         self.scan_feedback_until = 0.0
+        self._last_displayed_time = -1
         self._active_keys: list[tuple[str, str]] = []
         self._action_keys: list[str] = []
         self._look_dragging = False
