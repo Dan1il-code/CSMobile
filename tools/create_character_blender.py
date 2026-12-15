@@ -13,10 +13,12 @@ Tested design target: Blender 4.x; GLB export uses Blender's glTF exporter.
 from pathlib import Path
 import bpy
 import math
+import shutil
+import subprocess
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "assets" / "characters"
+OUT = ROOT / "models" / "characters"
 OUT.mkdir(parents=True, exist_ok=True)
 
 # Reset scene
@@ -163,4 +165,16 @@ bpy.ops.export_scene.gltf(
     export_animations=True,
     export_skins=True,
 )
+
+# Convert to Panda3D BAM so the Android runtime does not need a Python glTF loader.
+converter = shutil.which("gltf2bam")
+if converter:
+    subprocess.run(
+        [converter, str(OUT / "csmobile_hero.glb"), str(OUT / "csmobile_hero.bam")],
+        check=True,
+    )
+    print("Created Panda3D runtime model:", OUT / "csmobile_hero.bam")
+else:
+    print("GLB exported. Install panda3d-gltf to create the runtime BAM model.")
+
 print("Created CSMobile hero character:", OUT)

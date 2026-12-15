@@ -287,6 +287,20 @@ class CSMobileScene(DTGEApplication):
 
     def _build_character(self):
         root = self.menu_root.attachNewNode("menu-character")
+        # Prefer the Blender-authored hero when its optional BAM export exists.
+        # The procedural character below remains the fallback for clean checkouts.
+        try:
+            model_path = self.assets.path("models/characters/csmobile_hero.bam")
+            if model_path.is_file():
+                model = self.loader.loadModel(self.assets.panda_path("models/characters/csmobile_hero.bam"))
+                if not model.isEmpty():
+                    model.reparentTo(self.menu_root)
+                    model.setName("menu-character-blender")
+                    model.setPos(0.75, 0.15, 0)
+                    model.setScale(1.0)
+                    return model
+        except Exception as exc:
+            print("CSMobile Blender hero unavailable; using procedural fallback:", exc)
         cloth = (0.20, 0.27, 0.25, 1)
         dark = (0.075, 0.10, 0.105, 1)
         trim = (0.48, 0.43, 0.31, 1)

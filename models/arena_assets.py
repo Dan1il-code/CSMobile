@@ -94,33 +94,36 @@ def build_player_model(loader, parent):
 
 
 def build_drone_model(loader, parent, index=0):
-    """Build a friendly floating target used by the training activity."""
+    """Build one of three readable, friendly training-drone silhouettes."""
     root = parent.attachNewNode("training-drone-%d" % index)
-
-    shell = (0.10, 0.30, 0.34, 1)
-    shell_light = (0.19, 0.49, 0.50, 1)
-    glow = (0.28, 0.91, 0.88, 1)
-    warm = (0.98, 0.68, 0.28, 1)
+    palettes = (
+        ((0.10, 0.30, 0.34, 1), (0.19, 0.49, 0.50, 1), (0.28, 0.91, 0.88, 1), (0.98, 0.68, 0.28, 1)),
+        ((0.16, 0.22, 0.36, 1), (0.28, 0.39, 0.58, 1), (0.36, 0.72, 1.0, 1), (0.98, 0.52, 0.30, 1)),
+        ((0.22, 0.25, 0.20, 1), (0.39, 0.47, 0.30, 1), (0.68, 0.91, 0.43, 1), (0.98, 0.76, 0.32, 1)),
+    )
+    shell, shell_light, glow, warm = palettes[index % len(palettes)]
     dark = (0.035, 0.08, 0.10, 1)
-
-    _sphere(loader, root, "drone-shell", (0, 0, 0), (0.34, 0.34, 0.34), shell)
-    _sphere(loader, root, "drone-core", (0, -0.285, 0.02),
-            (0.18, 0.075, 0.18), glow)
-    _sphere(loader, root, "drone-sensor", (0, -0.355, 0.02),
-            (0.075, 0.035, 0.075), warm)
-
+    variant = index % 3
+    if variant == 0:
+        _sphere(loader, root, "drone-shell", (0, 0, 0), (0.34, 0.34, 0.34), shell)
+        wing_span = 0.43
+    elif variant == 1:
+        _sphere(loader, root, "drone-shell", (0, 0, 0), (0.29, 0.29, 0.29), shell)
+        wing_span = 0.34
+    else:
+        _box(loader, root, "drone-core-body", (0, 0, 0), (0.58, 0.43, 0.25), shell)
+        _sphere(loader, root, "drone-shell", (0, 0, 0.05), (0.28, 0.28, 0.28), shell)
+        wing_span = 0.52
+    _sphere(loader, root, "drone-core", (0, -0.285, 0.02), (0.18, 0.075, 0.18), glow)
+    _sphere(loader, root, "drone-sensor", (0, -0.355, 0.02), (0.075, 0.035, 0.075), warm)
     for side in (-1, 1):
-        _box(loader, root, "drone-fin", (side * 0.43, 0, 0),
-             (0.19, 0.10, 0.055), shell_light,
-             hpr=(0, 0, side * 10))
-        _sphere(loader, root, "drone-side-light", (side * 0.53, -0.04, 0),
+        _box(loader, root, "drone-fin", (side * wing_span, 0, 0),
+             (0.19, 0.10, 0.055), shell_light, hpr=(0, 0, side * 10))
+        _sphere(loader, root, "drone-side-light", (side * (wing_span + 0.10), -0.04, 0),
                 (0.07, 0.07, 0.07), glow)
         _box(loader, root, "drone-guard", (side * 0.18, 0.20, 0.02),
              (0.045, 0.10, 0.045), dark)
-
-    _box(loader, root, "drone-top-panel", (0, 0, 0.32),
-         (0.16, 0.13, 0.045), shell_light)
-    _sphere(loader, root, "drone-top-light", (0, 0, 0.39),
-            (0.07, 0.07, 0.035), warm)
-
+    _box(loader, root, "drone-top-panel", (0, 0, 0.32), (0.16, 0.13, 0.045), shell_light)
+    _sphere(loader, root, "drone-top-light", (0, 0, 0.39), (0.07, 0.07, 0.035), warm)
+    _sphere(loader, root, "drone-scan-ring", (0, 0, -0.22), (0.43, 0.43, 0.035), glow)
     return root

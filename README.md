@@ -164,10 +164,11 @@ blender --background --python tools/create_character_blender.py
 ```
 
 Скрипт создаёт:
-- `assets/characters/csmobile_hero.blend` — редактируемая сцена Blender;
-- `assets/characters/csmobile_hero.glb` — экспорт модели, рига и анимации в glTF Binary.
+- `models/characters/csmobile_hero.blend` — редактируемая сцена Blender;
+- `models/characters/csmobile_hero.glb` — экспорт модели, рига и анимации в glTF Binary;
+- `models/characters/csmobile_hero.bam` — модель для Panda3D, если установлена host-зависимость `panda3d-gltf` и доступна команда `gltf2bam`.
 
-Это генератор исходника модели: бинарные `.blend` и `.glb` появятся после запуска Blender и пока не лежат в репозитории. Перед подключением GLB к Android-сцене нужно проверить импортёр glTF и производительность на целевом устройстве.
+Нативное меню сначала пытается загрузить BAM-модель, а при её отсутствии автоматически использует процедурного персонажа. Это сохраняет запуск игры в чистом checkout и не делает Blender обязательным для сборки.
 
 ## Contributors
 
@@ -184,3 +185,8 @@ blender --background --python tools/create_character_blender.py
 - Submit changes through Pull Requests for review.
 - Keep `main` stable; merge changes after review and testing.
 - Test the game after integrating changes, especially before preparing an Android build.
+
+
+## Визуальное обновление моделей
+
+Тренировочные дроны теперь имеют три различающихся силуэта и цветовые схемы. Blender-персонаж можно экспортировать в Panda3D BAM для нативного меню; runtime сохраняет процедурный fallback. Для преобразования GLB в BAM используется `panda3d-gltf`, установленный только в host/dev `requirements.txt`. Android-зависимости не расширяются этим Python-плагином.
