@@ -7,7 +7,7 @@
 ## Технологии
 
 - **Python 3.13** — запуск приложения и логика.
-- **Panda3D 1.11** — 3D-сцена и Android-сборка.
+- **Panda3D 1.11** — 3D-сцена и Android-сборка; настольный Python 3.13 использует development wheel из официального архива Panda3D.
 - **HTML5, CSS и JavaScript** — старый необязательный web-прототип; не используется нативным приложением.
 
 ## Структура
@@ -106,7 +106,7 @@ py -3.13 main.py
 
 ## Проверка кода
 
-GitHub Actions выполняет компиляцию Python 3.13, запускает модульные тесты DTGE и проверяет, что `intro.mp4` присутствует в репозитории и имеет корректную сигнатуру MP4.
+GitHub Actions компилирует Python 3.13, запускает 10 модульных тестов DTGE, проверяет MP4-контейнер и выполняет headless smoke-тест на Panda3D 1.11: загрузку интро, создание меню, переход в игровую сцену, сканирование тестовой цели и возврат в меню.
 
 Локально запустить модульные тесты можно так:
 
@@ -121,7 +121,7 @@ Android-сборка Panda3D официально поддерживается �
 Необходимы:
 
 1. Python 3.13.
-2. Panda3D 1.11-capable host build; Android wheel для ABI `arm64-v8a` загружается скриптом.
+2. Совместимый Panda3D 1.11 host build. `requirements.txt` и `build.bat` устанавливают development wheel из официального архива Panda3D; Android wheel для ABI `arm64-v8a` загружается отдельно.
 3. Android SDK и NDK, настроенные через `ANDROID_SDK_ROOT` (или `ANDROID_HOME`).
 4. Java JDK с командами `java` и `keytool` в PATH.
 5. Интернет для загрузки Android ARM64 wheel Panda3D.
