@@ -236,7 +236,8 @@ class CSMobileGame:
         if self.fog is not None:
             self.fog.setExpDensity((0.032, 0.020, 0.012)[level])
         distances = (95.0, 135.0, 180.0)
-        self.app.camLens.setFar(distances[level])
+        if self.app.camLens is not None:
+            self.app.camLens.setFar(distances[level])
 
     # ------------------------------------------------------------------
     # Player camera and input
