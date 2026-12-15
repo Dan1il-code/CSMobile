@@ -22,7 +22,8 @@ class Panda3DSmokeTests(unittest.TestCase):
             game = app.game
             target = game.targets[-1]
             target["node"].setPos(0.0, -1.0, 1.70)
-            game.camera_controller.position.set(0.0, -9.0, 1.70)
+            from panda3d.core import Vec3
+            game.camera_controller.position = Vec3(0.0, -9.0, 1.70)
             game.camera_controller.rotate(0.0, 0.0)
             game._scan()
 
