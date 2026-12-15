@@ -7,7 +7,7 @@ from typing import Callable
 
 from direct.showbase.ShowBase import ShowBase
 from direct.showbase.ShowBaseGlobal import globalClock
-from panda3d.core import WindowProperties
+from panda3d.core import Camera, PerspectiveLens, WindowProperties
 
 from .assets import AssetManager
 from .audio import DTGEAudioManager
@@ -41,6 +41,17 @@ class DTGEApplication(ShowBase):
         self.dtge_config = config or DTGEConfig()
         super().__init__(windowType=self.dtge_config.window_type)
         self.disableMouse()
+
+        # Panda3D's "none" window type omits the normal display camera.
+        # Create a minimal camera so gameplay logic can be smoke-tested
+        # without an X server, monitor, or GPU.
+        if getattr(self, "camera", None) is None:
+            headless_camera = Camera("dtge-headless-camera")
+            headless_lens = PerspectiveLens()
+            headless_camera.setLens(headless_lens)
+            self.camera = self.render.attachNewNode(headless_camera)
+            self.cam = self.camera
+            self.camLens = headless_lens
 
         if self.win is not None:
             window_properties = WindowProperties()
