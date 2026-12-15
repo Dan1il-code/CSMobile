@@ -66,6 +66,7 @@ class CSMobileGame:
         self.session_recorded = False
         self.last_scan_time = -10.0
         self.scan_feedback_until = 0.0
+        self.aimed_target = None
         self._last_displayed_time = -1
         self._active_keys: list[tuple[str, str]] = []
         self._action_keys: list[str] = []
@@ -318,6 +319,7 @@ class CSMobileGame:
                 "phase": index * 0.83,
                 "active": True,
                 "radius": 0.74,
+                "highlighted": False,
             }
             self.targets.append(target)
             self._sphere(
@@ -484,21 +486,13 @@ class CSMobileGame:
     # Non-combat scan and target logic
     # ------------------------------------------------------------------
 
-    def _scan(self) -> None:
-        if self.paused or self.destroyed or self.session.state != "active":
-            return
-        if self.elapsed - self.last_scan_time < self.SCAN_COOLDOWN:
-            return
-        self.last_scan_time = self.elapsed
-        self.session.record_scan()
-
+    def _find_aimed_target(self):
         direction = Vec3(self.app.camera.getQuat(self.app.render).getForward())
         direction.normalize()
         origin = Vec3(self.camera_controller.position)
         best_target = None
         best_alignment = -1.0
         minimum_alignment = math.cos(math.radians(self.SCAN_ANGLE_DEGREES))
-
         for target in self.targets:
             if not target["active"]:
                 continue
@@ -510,6 +504,30 @@ class CSMobileGame:
             if alignment >= minimum_alignment and alignment > best_alignment:
                 best_target = target
                 best_alignment = alignment
+        return best_target
+
+    def _update_targeting(self) -> None:
+        selected = self._find_aimed_target()
+        self.aimed_target = selected
+        for target in self.targets:
+            highlighted = target["active"] and target is selected
+            if highlighted == target["highlighted"]:
+                continue
+            target["highlighted"] = highlighted
+            if highlighted:
+                target["node"].setColorScale(0.70, 1.22, 1.28, 1.0)
+            else:
+                target["node"].clearColorScale()
+
+    def _scan(self) -> None:
+        if self.paused or self.destroyed or self.session.state != "active":
+            return
+        if self.elapsed - self.last_scan_time < self.SCAN_COOLDOWN:
+            return
+        self.last_scan_time = self.elapsed
+        self.session.record_scan()
+
+        best_target = self._find_aimed_target()
 
         if best_target is None:
             self.status_text.setText("NO DRONE IN SCAN FIELD")
@@ -522,6 +540,8 @@ class CSMobileGame:
         if not target["active"] or self.session.state != "active":
             return
         target["active"] = False
+        target["highlighted"] = False
+        target["node"].clearColorScale()
         target["node"].hide()
         points = self.session.record_tag()
         self.scan_feedback_until = self.elapsed + 0.45
@@ -587,6 +607,11 @@ class CSMobileGame:
         self.elapsed += dt
         self._update_keyboard(dt)
         self.entities.update(dt)
+        self._update_targeting()
+        if self.elapsed <= self.scan_feedback_until:
+            self.reticle.setFg(self.COLORS["gold"])
+        else:
+            self.reticle.setFg(self.COLORS["teal"])
 
         previous_state = self.session.state
         previous_round = self.session.round_number
