@@ -1,4 +1,4 @@
-name: Python syntax check
+name: Python validation
 
 on:
   push:
@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 jobs:
-  syntax:
-    name: Compile Python sources
+  python-validation:
+    name: Python 3.13 compile and core regression tests
     runs-on: ubuntu-latest
     steps:
       - name: Configure Git object format
@@ -23,5 +23,20 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Compile application modules
-        run: python -m compileall -q main.py engine models setup.py
+      - name: Compile all Python modules
+        run: python -m compileall -q main.py engine models setup.py tests
+
+      - name: Verify the intro video asset
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          video = Path("intro.mp4")
+          assert video.is_file(), "intro.mp4 is missing from the repository"
+          assert video.stat().st_size > 1_000_000, "intro.mp4 appears truncated"
+          data = video.open("rb").read(16)
+          assert data[4:8] == b"ftyp", "intro.mp4 is not an ISO Base Media MP4 file"
+          print(f"intro.mp4 OK ({video.stat().st_size:,} bytes)")
+          PY
+
+      - name: Run DTGE regression tests
+        run: python -m unittest discover -s tests -v
