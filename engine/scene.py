@@ -15,11 +15,16 @@ from engine.gameplay import CSMobileGame
 class CSMobileScene(DTGEApplication):
     """Android-ready native application with a menu and playable arena."""
 
-    def __init__(self):
-        super().__init__(DTGEConfig(title="CSMobile", background=(0.035, 0.052, 0.057, 1)))
-        props = WindowProperties()
-        props.setTitle("CSMobile")
-        self.win.requestProperties(props)
+    def __init__(self, window_type=None, intro_enabled=True):
+        super().__init__(DTGEConfig(
+            title="CSMobile",
+            background=(0.035, 0.052, 0.057, 1),
+            window_type=window_type,
+        ))
+        if self.win is not None:
+            props = WindowProperties()
+            props.setTitle("CSMobile")
+            self.win.requestProperties(props)
         self.elapsed = 0.0
         self.notice = None
         self.game = None
@@ -44,7 +49,10 @@ class CSMobileScene(DTGEApplication):
         self.menu_root.hide()
         for item in self.menu_ui:
             item.hide()
-        self.taskMgr.doMethodLater(1.0, self._begin_intro, "dtge-start-intro")
+        if intro_enabled:
+            self.taskMgr.doMethodLater(1.0, self._begin_intro, "dtge-start-intro")
+        else:
+            self._show_main_menu()
 
     def _show_boot_splash(self):
         self.boot_splash = OnscreenText(text="CSMOBILE\n\nDTGE / DAN1IL TEAM GAME ENGINE\nINITIALIZING", pos=(0, 0.05), scale=0.055, fg=(0.91, 0.72, 0.36, 1), align=TextNode.ACenter, mayChange=False)
