@@ -74,14 +74,22 @@ class CSMobileScene(DTGEApplication):
             if movie is None or not hasattr(movie, "play"):
                 return False
 
-            movie.setLoopCount(1)
+            set_loop_count = getattr(movie, "set_loop_count", None) or getattr(movie, "setLoopCount", None)
+            if set_loop_count is not None:
+                set_loop_count(1)
+
             maker = CardMaker("csmobile-intro-video")
             aspect = max(0.75, float(self.getAspectRatio()))
-            video_aspect = aspect
+            video_width = 0
+            video_height = 0
+            get_width = getattr(movie, "get_video_width", None) or getattr(movie, "getVideoWidth", None)
+            get_height = getattr(movie, "get_video_height", None) or getattr(movie, "getVideoHeight", None)
             try:
-                video_aspect = max(0.2, float(movie.getXSize()) / max(1.0, float(movie.getYSize())))
+                video_width = int(get_width()) if get_width else 0
+                video_height = int(get_height()) if get_height else 0
             except Exception:
-                pass
+                video_width = video_height = 0
+            video_aspect = (video_width / video_height) if video_width > 0 and video_height > 0 else aspect
             if video_aspect > aspect:
                 half_height = aspect / video_aspect
                 maker.setFrame(-aspect, aspect, -half_height, half_height)
@@ -101,16 +109,30 @@ class CSMobileScene(DTGEApplication):
             # from appearing.
             sound = self.audio.load_sound("intro.mp4")
             self.intro_sound = sound
+            self.intro_audio_synced = False
             if sound is not None:
                 try:
-                    movie.synchronizeTo(sound)
-                    self.audio.play(sound, volume=1.0, loop=False)
+                    synchronize = getattr(movie, "synchronize_to", None) or getattr(movie, "synchronizeTo", None)
+                    if synchronize is not None:
+                        synchronize(sound)
+                        self.intro_audio_synced = self.audio.play(sound, volume=1.0, loop=False)
                 except Exception as audio_exc:
                     print("CSMobile intro audio unavailable; continuing silently:", audio_exc)
+                    self.intro_audio_synced = False
+                if not self.intro_audio_synced:
                     self.audio.unload(sound)
                     self.intro_sound = None
 
-            movie.play()
+            # When audio synchronization succeeds, Panda3D advances the
+            # movie from the audio clock. Otherwise start the video silently.
+            if not self.intro_audio_synced:
+                movie.play()
+
+            get_length = getattr(movie, "get_video_length", None) or getattr(movie, "getVideoLength", None)
+            try:
+                self.intro_duration = float(get_length()) if get_length else 0.0
+            except Exception:
+                self.intro_duration = 0.0
             self.intro_started_at = self.elapsed_time
 
             self.intro_skip_button = DirectButton(
@@ -140,11 +162,24 @@ class CSMobileScene(DTGEApplication):
             return task.done
         if self.elapsed_time - self.intro_started_at < 0.75:
             return task.cont
+        movie = self.intro_texture
         try:
-            playing = bool(self.intro_texture.isPlaying())
+            get_time = getattr(movie, "get_time", None) or getattr(movie, "getTime", None)
+            movie_time = float(get_time()) if get_time else 0.0
         except Exception:
-            playing = True
-        if not playing:
+            movie_time = 0.0
+        if self.intro_duration > 0.0 and movie_time >= self.intro_duration - 0.08:
+            self._finish_intro()
+            return task.done
+
+        playing_value = getattr(movie, "playing", None)
+        if playing_value is None:
+            is_playing = getattr(movie, "is_playing", None) or getattr(movie, "isPlaying", None)
+            try:
+                playing_value = bool(is_playing()) if is_playing else True
+            except Exception:
+                playing_value = True
+        if not playing_value and (movie_time > 0.15 or self.elapsed_time - self.intro_started_at > 1.5):
             self._finish_intro()
             return task.done
         return task.cont
@@ -152,6 +187,9 @@ class CSMobileScene(DTGEApplication):
     def _release_intro(self):
         if self.intro_texture is not None:
             try:
+                unsynchronize = getattr(self.intro_texture, "unsynchronize", None) or getattr(self.intro_texture, "unsynchronizeTo", None)
+                if self.intro_audio_synced and unsynchronize is not None:
+                    unsynchronize()
                 self.intro_texture.stop()
             except Exception:
                 pass
