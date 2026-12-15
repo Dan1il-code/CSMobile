@@ -38,5 +38,26 @@ jobs:
           print(f"intro.mp4 OK ({video.stat().st_size:,} bytes)")
           PY
 
-      - name: Run DTGE regression tests
-        run: python -m unittest discover -s tests -v
+      - name: Run DTGE core regression tests
+        run: python -m unittest discover -s tests -p "test_dtge_core.py" -v
+
+  panda3d-smoke:
+    name: Panda3D headless application smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Panda3D runtime
+        run: python -m pip install --pre "panda3d>=1.11.0"
+
+      - name: Import and run native menu-to-game flow without a display
+        run: python -m unittest discover -s tests -p "test_panda3d_smoke.py" -v
