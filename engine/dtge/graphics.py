@@ -22,8 +22,12 @@ class DTGEGraphicsSettings:
         if hasattr(app,"rt") and self.ray_tracing:
             app.rt.enable(True)
 
-    def apply_camera(self,lens):
-        lens.setFov(float(self.fov)); lens.setNearFar(float(self.near_clip),float(self.far_clip))
+    def apply_camera(self, lens):
+        # Headless/no-window runs may not have a camera lens.
+        if lens is None:
+            return
+        lens.setFov(float(self.fov))
+        lens.setNearFar(float(self.near_clip), float(self.far_clip))
     @classmethod
     def performance(cls):
         return cls(fov=78.0,near_clip=0.10,far_clip=120.0,quality_level=0)
