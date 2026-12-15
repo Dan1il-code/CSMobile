@@ -1,7 +1,7 @@
-"""CSMobile first-person training arena built on DTGE services.
+"""CSMobile first-person scanning challenge.
 
-The game is an original arcade training experience. It uses abstract energy
-pulses to tag floating targets; it does not simulate real-world weapons.
+An original arcade exploration game: find floating training drones in the
+arena, align the reticle and scan them before the round timer expires.
 """
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import math
 import random
 from typing import Any
 
-from direct.gui.DirectGui import DirectButton, DirectFrame
 from direct.gui import DirectGuiGlobals as DGG
+from direct.gui.DirectGui import DirectButton, DirectFrame
 from direct.gui.OnscreenText import OnscreenText
 from panda3d.core import (
     AmbientLight,
@@ -22,23 +22,20 @@ from panda3d.core import (
     Vec4,
 )
 
-from engine.dtge import (
-    CollisionWorld,
-    EntityRegistry,
-    FirstPersonCamera,
-)
+from engine.dtge import CollisionWorld, EntityRegistry, FirstPersonCamera
+from engine.session import TrainingSession
 from models.arena_assets import build_drone_model
 
 
 class CSMobileGame:
-    """First-person mobile/desktop training game."""
+    """First-person timed scanning challenge with desktop and touch controls."""
 
     ARENA_SIZE = 12.0
-    PULSE_SPEED = 22.0
-    PULSE_LIFETIME = 1.4
-    PULSE_COOLDOWN = 0.22
-    MAX_PULSES = 8
     LOOK_STEP = 6.0
+    SCAN_COOLDOWN = 0.28
+    SCAN_MAX_DISTANCE = 30.0
+    SCAN_ANGLE_DEGREES = 8.0
+
     COLORS = {
         "background": (0.018, 0.030, 0.043, 1),
         "floor": (0.105, 0.145, 0.165, 1),
@@ -50,45 +47,55 @@ class CSMobileGame:
         "gold": (0.96, 0.65, 0.25, 1),
         "white": (0.92, 0.96, 0.95, 1),
         "muted": (0.55, 0.67, 0.69, 1),
-        "pulse": (0.28, 0.95, 1.0, 1),
+        "scan": (0.28, 0.95, 1.0, 1),
     }
 
     def __init__(self, app: Any) -> None:
         self.app = app
         self.root = app.scenes.create("gameplay")
+        self.static_root = self.root.attachNewNode("static-arena-geometry")
         self.elapsed = 0.0
-        self.score = 0
-        self.health = 100
+        self.session = TrainingSession()
+        self.session.start()
         self.targets: list[dict[str, Any]] = []
-        self.pulses: list[dict[str, Any]] = []
         self.ui: list[Any] = []
+        self.result_ui: list[Any] = []
         self.respawn_tasks: set[str] = set()
         self.paused = False
         self.destroyed = False
-        self.last_pulse_time = -10.0
-        self.entities = EntityRegistry()
-        self.world = CollisionWorld(half_extent=self.ARENA_SIZE, player_radius=0.34)
+        self.session_recorded = False
+        self.last_scan_time = -10.0
+        self.scan_feedback_until = 0.0
         self._active_keys: list[tuple[str, str]] = []
         self._action_keys: list[str] = []
         self._look_dragging = False
         self._last_look_pointer = None
         self.look_sensitivity = 150.0
+        self.optional_lights: list[tuple[Any, int]] = []
+        self.fog: Fog | None = None
+
+        self.entities = EntityRegistry()
+        self.world = CollisionWorld(half_extent=self.ARENA_SIZE, player_radius=0.34)
 
         self._build_world()
-        self._build_lighting()
         self._build_obstacles()
+        # Static architecture is combined to reduce render submissions.
+        self.static_root.flattenStrong()
+        self._build_lighting()
         self._setup_first_person_camera()
         self._build_viewmodel()
         self._spawn_targets()
         self._build_hud()
         self._bind_input()
 
+        self.app.optimizer.add_quality_listener(self._apply_quality_level)
+        self._apply_quality_level(self.app.optimizer.quality_level)
         self.app.setBackgroundColor(*self.COLORS["background"])
         self.app.taskMgr.add(self._update, "csmobile-fps-update")
 
-    # ==================================================================
+    # ------------------------------------------------------------------
     # Scene primitives and level
-    # ==================================================================
+    # ------------------------------------------------------------------
 
     def _solid(self, node, color):
         node.setTextureOff(1)
@@ -99,7 +106,7 @@ class CSMobileGame:
     def _box(self, name, pos, scale, color, hpr=(0, 0, 0)):
         node = self.app.loader.loadModel("models/box")
         node.setName(name)
-        node.reparentTo(self.root)
+        node.reparentTo(self.static_root)
         node.setPos(*pos)
         node.setScale(*scale)
         node.setHpr(*hpr)
@@ -115,8 +122,6 @@ class CSMobileGame:
 
     def _build_world(self) -> None:
         c = self.COLORS
-
-        # Flat stage and perimeter.
         self._box("arena-floor", (0, 0, -0.30), (13, 13, 0.30), c["floor"])
         self._box("arena-floor-inset", (0, 0, 0.012), (10.8, 10.8, 0.018), c["floor_inner"])
 
@@ -126,44 +131,37 @@ class CSMobileGame:
         self._box("east-wall", (12.55, 0, wall_z), (0.22, 12.55, wall_z), c["wall"])
         self._box("west-wall", (-12.55, 0, wall_z), (0.22, 12.55, wall_z), c["wall"])
 
-        # Luminous trim around the room.
         for x in (-12.25, 12.25):
             self._box("wall-trim", (x, 0, 0.10), (0.045, 12.1, 0.055), c["teal"])
         for y in (-12.25, 12.25):
             self._box("wall-trim", (0, y, 0.10), (12.1, 0.045, 0.055), c["teal"])
 
-        # Floor grid, kept subdued to preserve visibility.
         for coordinate in range(-10, 11, 2):
             self._box("grid-line-x", (coordinate, 0, 0.038), (0.012, 10.3, 0.009), (0.20, 0.28, 0.29, 1))
             self._box("grid-line-y", (0, coordinate, 0.038), (10.3, 0.012, 0.009), (0.20, 0.28, 0.29, 1))
 
-        # Modular wall insets and ceiling-height light panels.
         for y in (-8.0, -4.0, 0.0, 4.0, 8.0):
             self._box("west-inset", (-12.30, y, 2.0), (0.055, 1.15, 1.15), c["panel"])
             self._box("east-inset", (12.30, y, 2.0), (0.055, 1.15, 1.15), c["panel"])
         for x in (-8.0, -4.0, 0.0, 4.0, 8.0):
             self._box("north-inset", (x, 12.30, 2.0), (1.15, 0.055, 1.15), c["panel"])
 
-        # Elevated ceiling ribs make the enclosed arena easier to read.
         for x in (-8.0, 0.0, 8.0):
             self._box("ceiling-rib", (x, 0, 5.55), (0.075, 11.8, 0.075), c["metal"])
         for y in (-8.0, 0.0, 8.0):
             self._box("ceiling-rib", (0, y, 5.55), (11.8, 0.075, 0.075), c["metal"])
 
-        # Central octagonal-looking training pad assembled from flat pieces.
         self._box("training-pad", (0, 1.4, 0.055), (2.1, 2.1, 0.045), (0.07, 0.22, 0.24, 1))
         self._box("training-pad-inner", (0, 1.4, 0.105), (1.45, 1.45, 0.025), (0.12, 0.32, 0.34, 1))
         self._box("training-pad-mark", (0, 1.4, 0.14), (0.045, 1.15, 0.012), c["gold"])
         self._box("training-pad-mark", (0, 1.4, 0.14), (1.15, 0.045, 0.012), c["gold"])
 
-        # Corner pylons, each built from a base, column and cap.
         for x in (-11.55, 11.55):
             for y in (-11.55, 11.55):
                 self._box("corner-pylon-base", (x, y, 0.35), (0.50, 0.50, 0.35), c["metal"])
                 self._box("corner-pylon", (x, y, 1.8), (0.29, 0.29, 1.1), c["panel"])
                 self._box("corner-pylon-cap", (x, y, 2.95), (0.42, 0.42, 0.09), c["gold"])
 
-        # Cover blocks are simple scenery; collision is handled by DTGE world.
         self.cover_layout = [
             (-7.2, -1.6, 0.85, 0.72, 0.65),
             (-3.8, 3.2, 0.95, 0.72, 0.65),
@@ -178,10 +176,14 @@ class CSMobileGame:
             self._box("cover-block-accent", (x, y - half_depth - 0.035, height), (0.30, 0.025, 0.045), c["gold"])
             self.world.add_box(x, y, half_width, half_depth, padding=0.34)
 
-        # Spawn beacon in the far side of the arena.
         self._box("beacon-base", (0, 10.0, 0.30), (0.8, 0.8, 0.30), c["metal"])
         self._box("beacon-light", (0, 10.0, 1.15), (0.12, 0.12, 0.70), c["teal"])
         self._sphere(self.root, "beacon-orb", (0, 10.0, 2.05), (0.30, 0.30, 0.30), c["gold"])
+
+        # Scan stations identify the three round checkpoints.
+        for x in (-4.2, 4.2):
+            self._box("scan-station-base", (x, 9.6, 0.22), (0.65, 0.42, 0.22), c["metal"])
+            self._box("scan-station-panel", (x, 9.6, 1.0), (0.06, 0.06, 0.65), c["teal"])
 
     def _build_lighting(self) -> None:
         ambient = AmbientLight("fps-ambient")
@@ -194,25 +196,24 @@ class CSMobileGame:
         key_node.setHpr(-35, -48, 0)
         self.root.setLight(key_node)
 
-        for name, pos, color in (
-            ("cool-fill", (-7, -1, 4.5), (0.12, 0.38, 0.50, 1)),
-            ("warm-fill", (7, 5, 4.0), (0.48, 0.25, 0.10, 1)),
-            ("north-fill", (0, 10, 4.5), (0.10, 0.34, 0.38, 1)),
+        self.optional_lights = []
+        for name, pos, color, min_quality in (
+            ("cool-fill", (-7, -1, 4.5), (0.12, 0.38, 0.50, 1), 1),
+            ("warm-fill", (7, 5, 4.0), (0.48, 0.25, 0.10, 1), 2),
+            ("north-fill", (0, 10, 4.5), (0.10, 0.34, 0.38, 1), 1),
         ):
             light = PointLight(name)
             light.setColor(Vec4(*color))
             light.setAttenuation(Vec3(1, 0, 0.035))
             light_node = self.root.attachNewNode(light)
             light_node.setPos(*pos)
-            self.root.setLight(light_node)
+            self.optional_lights.append((light_node, min_quality))
 
-        fog = Fog("training-arena-fog")
-        fog.setColor(0.018, 0.030, 0.043)
-        fog.setExpDensity(0.012)
-        self.root.setFog(fog)
+        self.fog = Fog("training-arena-fog")
+        self.fog.setColor(0.018, 0.030, 0.043)
+        self.root.setFog(self.fog)
 
     def _build_obstacles(self) -> None:
-        # Keep the spawn area clear and put a few small objects around the edge.
         for x, y, half_x, half_y in (
             (-9.1, 3.0, 0.45, 0.45),
             (9.1, 3.0, 0.45, 0.45),
@@ -222,9 +223,22 @@ class CSMobileGame:
             self._box("edge-console", (x, y, 0.72), (half_x, half_y, 0.72), (0.13, 0.22, 0.25, 1))
             self.world.add_box(x, y, half_x, half_y, padding=0.30)
 
-    # ==================================================================
+    def _apply_quality_level(self, level: int) -> None:
+        """Scale scene fog and optional fill lights with the DTGE quality tier."""
+        level = max(0, min(2, int(level)))
+        for light_node, required_level in self.optional_lights:
+            if level >= required_level:
+                self.root.setLight(light_node)
+            else:
+                self.root.clearLight(light_node)
+        if self.fog is not None:
+            self.fog.setExpDensity((0.032, 0.020, 0.012)[level])
+        distances = (95.0, 135.0, 180.0)
+        self.app.camLens.setFar(distances[level])
+
+    # ------------------------------------------------------------------
     # Player camera and input
-    # ==================================================================
+    # ------------------------------------------------------------------
 
     def _setup_first_person_camera(self) -> None:
         self.app.graphics.apply_camera(self.app.camLens)
@@ -257,16 +271,12 @@ class CSMobileGame:
         glove = (0.045, 0.075, 0.085, 1)
         accent = (0.10, 0.78, 0.76, 1)
 
-        # Forearms are deliberately kept low, leaving the central view clear.
         self._view_primitive("left-sleeve", (-0.48, 0.82, -0.74), (0.17, 0.43, 0.16), sleeve)
         self._view_primitive("right-sleeve", (0.48, 0.82, -0.74), (0.17, 0.43, 0.16), sleeve)
         self._view_primitive("left-glove", (-0.48, 1.08, -0.66), (0.16, 0.18, 0.13), glove, True)
         self._view_primitive("right-glove", (0.48, 1.08, -0.66), (0.16, 0.18, 0.13), glove, True)
         self._view_primitive("left-cuff", (-0.48, 0.98, -0.58), (0.18, 0.10, 0.045), sleeve_light)
         self._view_primitive("right-cuff", (0.48, 0.98, -0.58), (0.18, 0.10, 0.045), sleeve_light)
-
-        # A small luminous wrist display makes the viewmodel recognizably
-        # part of the CSMobile suit without obstructing the reticle.
         self._view_primitive("wrist-display", (0.34, 0.91, -0.49), (0.12, 0.10, 0.035), glove)
         self._view_primitive("wrist-display-light", (0.34, 0.80, -0.48), (0.075, 0.018, 0.012), accent)
 
@@ -284,14 +294,13 @@ class CSMobileGame:
         for key, action in controls:
             self.app.input.bind_hold(key, action)
             self._active_keys.append((key, action))
-
-        self.app.input.bind_action("space", self._fire)
+        self.app.input.bind_action("space", self._scan)
         self.app.input.bind_action("escape", self._toggle_pause)
         self._action_keys.extend(("space", "escape"))
 
-    # ==================================================================
+    # ------------------------------------------------------------------
     # Targets and entities
-    # ==================================================================
+    # ------------------------------------------------------------------
 
     def _spawn_targets(self) -> None:
         positions = [
@@ -310,7 +319,6 @@ class CSMobileGame:
                 "radius": 0.74,
             }
             self.targets.append(target)
-
             self._sphere(
                 self.root, "target-floor-ring", (x, y, 0.065),
                 (0.48, 0.48, 0.025), (0.06, 0.25, 0.27, 1),
@@ -328,9 +336,9 @@ class CSMobileGame:
 
             self.entities.add("target-%02d" % index, node, update_target)
 
-    # ==================================================================
+    # ------------------------------------------------------------------
     # HUD and touch layout
-    # ==================================================================
+    # ------------------------------------------------------------------
 
     def _text(self, text, pos, scale, color=None, align=TextNode.ALeft):
         item = OnscreenText(
@@ -382,17 +390,16 @@ class CSMobileGame:
         aspect = max(0.72, float(self.app.getAspectRatio()))
         left = -aspect + 0.10
         right = aspect - 0.10
+        self.score_text = self._text("SCORE  00000", (left, 0.92), 0.035)
+        self.objective_text = self._text("TAGS  00 / 05", (left, 0.85), 0.024, self.COLORS["teal"])
+        self.round_text = self._text("ROUND  01 / 03", (0, 0.92), 0.029, self.COLORS["white"], TextNode.ACenter)
+        self.time_text = self._text("TIME  45", (right, 0.92), 0.029, self.COLORS["gold"], TextNode.ARight)
+        self.accuracy_text = self._text("SCAN ACCURACY  0%", (right, 0.85), 0.022, self.COLORS["muted"], TextNode.ARight)
+        self._button("MENU", (right - 0.12, 0, 0.76), 0.25, 0.085, self._toggle_pause)
 
-        self.score_text = self._text("SCORE  0000", (left, 0.92), 0.040)
-        self.health_text = self._text("HEALTH  100", (left, 0.85), 0.025, self.COLORS["teal"])
-        self.target_text = self._text("TARGETS  06", (right, 0.92), 0.027, self.COLORS["white"], TextNode.ARight)
-        self._button("MENU", (right - 0.14, 0, 0.82), 0.28, 0.09, self._toggle_pause)
+        # Minimal center reticle.
+        self.reticle = self._text("+", (0, -0.035), 0.034, self.COLORS["teal"], TextNode.ACenter)
 
-        # Center reticle is assembled from plain ASCII to avoid missing glyphs.
-        self._text("+", (0, -0.035), 0.034, self.COLORS["teal"], TextNode.ACenter)
-        self._panel((0, 0, 0.775), (-aspect + 0.06, aspect - 0.06, -0.003, 0.003), (0.14, 0.26, 0.29, 0.65))
-
-        # Touch movement pad: discrete taps are reliable on touch screens.
         left_x = -aspect + 0.31
         pad_y = -0.72
         self._text("MOVE", (left_x, -0.48), 0.018, self.COLORS["muted"], TextNode.ACenter)
@@ -401,12 +408,8 @@ class CSMobileGame:
         self._button("RIGHT", (left_x + 0.15, 0, pad_y), 0.16, 0.10, lambda: self._touch_move(0, 1))
         self._button("DOWN", (left_x, 0, pad_y - 0.15), 0.16, 0.10, lambda: self._touch_move(-1, 0))
 
-        # Right pad: aim controls and abstract pulse action.
         right_x = aspect - 0.31
-        self._text("LOOK / DRAG TO TURN", (right_x, -0.48), 0.018, self.COLORS["muted"], TextNode.ACenter)
-
-        # Drag on the open upper-right area to look around; the lower D-pad
-        # remains available for discrete taps.
+        self._text("LOOK / DRAG", (right_x, -0.48), 0.018, self.COLORS["muted"], TextNode.ACenter)
         self.look_drag_area = DirectFrame(
             parent=self.app.aspect2d,
             frameColor=(0, 0, 0, 0),
@@ -424,15 +427,20 @@ class CSMobileGame:
         self._button("LEFT", (right_x - 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(self.LOOK_STEP, 0))
         self._button("RIGHT", (right_x + 0.15, 0, pad_y), 0.16, 0.10, lambda: self._look(-self.LOOK_STEP, 0))
         self._button("DOWN", (right_x, 0, pad_y - 0.15), 0.16, 0.10, lambda: self._look(0, -self.LOOK_STEP))
-        self._button("PULSE", (0, 0, -0.88), 0.32, 0.12, self._fire, accent=True)
+        self._button("SCAN", (0, 0, -0.87), 0.34, 0.12, self._scan, accent=True)
 
         self.status_text = self._text(
-            "WASD MOVE  |  ARROWS LOOK  |  SPACE PULSE",
+            "WASD MOVE  |  ARROWS LOOK  |  SPACE SCAN",
             (0, -0.975), 0.016, self.COLORS["muted"], TextNode.ACenter,
         )
+        self._refresh_hud()
+
+    # ------------------------------------------------------------------
+    # Touch movement and camera look
+    # ------------------------------------------------------------------
 
     def _touch_move(self, forward: float, strafe: float) -> None:
-        if self.paused or self.destroyed:
+        if self.paused or self.destroyed or self.session.state != "active":
             return
         self.camera_controller.step_move(forward, strafe, self.world.is_blocked)
         self.camera_controller.update_presentation(1.0 / 60.0)
@@ -467,79 +475,68 @@ class CSMobileGame:
             dx = current[0] - self._last_look_pointer[0]
             dy = current[1] - self._last_look_pointer[1]
             scale = self.look_sensitivity * min(max(self.app.delta_time, 0.0), 0.05)
-            # Positive Panda3D heading turns left, so dragging right is negative.
             self.camera_controller.rotate(-dx * scale, dy * scale)
         self._last_look_pointer = current
         return task.cont
 
-    # ==================================================================
-    # Pulse/target arcade interactions
-    # ==================================================================
+    # ------------------------------------------------------------------
+    # Non-combat scan and target logic
+    # ------------------------------------------------------------------
 
-    def _fire(self) -> None:
-        if self.paused or self.destroyed:
+    def _scan(self) -> None:
+        if self.paused or self.destroyed or self.session.state != "active":
             return
-        if self.elapsed - self.last_pulse_time < self.PULSE_COOLDOWN:
+        if self.elapsed - self.last_scan_time < self.SCAN_COOLDOWN:
             return
-        self.last_pulse_time = self.elapsed
+        self.last_scan_time = self.elapsed
+        self.session.record_scan()
 
-        direction = self.app.camera.getQuat(self.app.render).getForward()
+        direction = Vec3(self.app.camera.getQuat(self.app.render).getForward())
         direction.normalize()
-        origin = self.camera_controller.position + direction * 0.62
-        pulse = self._sphere(
-            self.root,
-            "energy-pulse",
-            tuple(origin),
-            (0.095, 0.095, 0.095),
-            self.COLORS["pulse"],
-        )
-        self.pulses.append({"node": pulse, "direction": Vec3(direction), "life": self.PULSE_LIFETIME})
+        origin = Vec3(self.camera_controller.position)
+        best_target = None
+        best_alignment = -1.0
+        minimum_alignment = math.cos(math.radians(self.SCAN_ANGLE_DEGREES))
 
-        while len(self.pulses) > self.MAX_PULSES:
-            old = self.pulses.pop(0)
-            old["node"].removeNode()
-        self.status_text.setText("ENERGY PULSE RELEASED")
+        for target in self.targets:
+            if not target["active"]:
+                continue
+            delta = target["node"].getPos(self.root) - origin
+            distance = delta.length()
+            if distance <= 0.001 or distance > self.SCAN_MAX_DISTANCE:
+                continue
+            alignment = direction.dot(delta / distance)
+            if alignment >= minimum_alignment and alignment > best_alignment:
+                best_target = target
+                best_alignment = alignment
 
-    def _update_pulses(self, dt: float) -> None:
-        for pulse in tuple(self.pulses):
-            node = pulse["node"]
-            position = node.getPos(self.root) + pulse["direction"] * (self.PULSE_SPEED * dt)
-            node.setPos(position)
-            pulse["life"] -= dt
+        if best_target is None:
+            self.status_text.setText("NO DRONE IN SCAN FIELD")
+            self._refresh_hud()
+            return
 
-            tagged = None
-            for target in self.targets:
-                if not target["active"]:
-                    continue
-                target_pos = target["node"].getPos(self.root)
-                if (target_pos - position).length() <= target["radius"]:
-                    tagged = target
-                    break
-
-            if tagged is not None:
-                self._tag_target(tagged)
-                pulse["life"] = 0.0
-
-            if pulse["life"] <= 0.0 or abs(position.x) > 14 or abs(position.y) > 14:
-                node.removeNode()
-                if pulse in self.pulses:
-                    self.pulses.remove(pulse)
+        self._tag_target(best_target)
 
     def _tag_target(self, target: dict[str, Any]) -> None:
+        if not target["active"] or self.session.state != "active":
+            return
         target["active"] = False
         target["node"].hide()
-        self.score += 100
+        points = self.session.record_tag()
+        self.scan_feedback_until = self.elapsed + 0.45
+        self.status_text.setText("SCAN COMPLETE  /  +%03d" % points)
         self._refresh_hud()
-        self.status_text.setText("TARGET TAGGED  /  +100")
         self._schedule_respawn(target)
 
     def _schedule_respawn(self, target: dict[str, Any]) -> None:
-        task_name = "csmobile-fps-respawn-%d" % target["id"]
+        task_name = "csmobile-scan-respawn-%d" % target["id"]
+        if task_name in self.respawn_tasks:
+            self.app.taskMgr.remove(task_name)
         self.respawn_tasks.add(task_name)
 
         def respawn(task):
             self.respawn_tasks.discard(task_name)
-            if self.destroyed:
+            if self.destroyed or self.session.state in ("won", "failed"):
                 return task.done
             x = random.uniform(-8.8, 8.8)
             y = random.uniform(2.2, 9.2)
@@ -547,42 +544,36 @@ class CSMobileGame:
             target["node"].setPos(x, y, 2.3)
             target["node"].show()
             target["active"] = True
-            self._refresh_hud()
             return task.done
 
         self.app.taskMgr.doMethodLater(1.1, respawn, task_name)
 
     def _refresh_hud(self) -> None:
-        remaining = sum(1 for item in self.targets if item["active"])
-        self.score_text.setText("SCORE  %04d" % self.score)
-        self.health_text.setText("HEALTH  %03d" % self.health)
-        self.target_text.setText("TARGETS  %02d" % remaining)
+        snap = self.session.snapshot()
+        self.score_text.setText("SCORE  %05d" % snap.score)
+        self.objective_text.setText("TAGS  %02d / %02d" % (snap.tags_in_round, snap.round_goal))
+        self.round_text.setText("ROUND  %02d / %02d" % (snap.round_number, snap.round_count))
+        if snap.state == "intermission":
+            self.time_text.setText("NEXT ROUND  %d" % math.ceil(self.session.intermission_left))
+        else:
+            self.time_text.setText("TIME  %02d" % math.ceil(snap.time_left))
+        self.accuracy_text.setText("SCAN ACCURACY  %d%%" % round(snap.accuracy))
 
-    # ==================================================================
-    # Main update and pause flow
-    # ==================================================================
+    # ------------------------------------------------------------------
+    # Main update and session results
+    # ------------------------------------------------------------------
 
     def _update_keyboard(self, dt: float) -> None:
         if self.paused:
             return
-
         input_state = self.app.input
         forward_axis = float(input_state.is_held("forward")) - float(input_state.is_held("backward"))
         strafe_axis = float(input_state.is_held("right")) - float(input_state.is_held("left"))
         yaw_axis = float(input_state.is_held("look_right")) - float(input_state.is_held("look_left"))
         pitch_axis = float(input_state.is_held("look_up")) - float(input_state.is_held("look_down"))
-
-        self.camera_controller.move(
-            forward_axis,
-            strafe_axis,
-            dt,
-            self.world.is_blocked,
-        )
+        self.camera_controller.move(forward_axis, strafe_axis, dt, self.world.is_blocked)
         if yaw_axis or pitch_axis:
-            self.camera_controller.rotate(
-                yaw_axis * 110.0 * dt,
-                pitch_axis * 85.0 * dt,
-            )
+            self.camera_controller.rotate(yaw_axis * 110.0 * dt, pitch_axis * 85.0 * dt)
         self.camera_controller.update_presentation(dt)
 
     def _update(self, task):
@@ -595,11 +586,103 @@ class CSMobileGame:
         self.elapsed += dt
         self._update_keyboard(dt)
         self.entities.update(dt)
-        self._update_pulses(dt)
+
+        previous_state = self.session.state
+        previous_round = self.session.round_number
+        snapshot = self.session.update(dt)
+        if snapshot.round_number != previous_round and snapshot.state == "active":
+            self.status_text.setText("ROUND %02d  /  NEW SCAN OBJECTIVES" % snapshot.round_number)
+        if snapshot.state != previous_state or int(snapshot.time_left) != int(self._last_displayed_time):
+            self._last_displayed_time = int(snapshot.time_left)
+            self._refresh_hud()
+
+        if snapshot.state in ("won", "failed") and not self.session_recorded:
+            self._finish_session(snapshot.state == "won")
         return task.cont
 
+    def _finish_session(self, completed: bool) -> None:
+        self.paused = True
+        if not self.session_recorded:
+            self.session_recorded = True
+            self.app.profile_data = self.app.profile_store.record_session(
+                self.app.profile_data,
+                self.session.score,
+                completed,
+            )
+        snap = self.session.snapshot()
+        self._show_result_overlay(completed, snap)
+
+    def _show_result_overlay(self, completed: bool, snap) -> None:
+        title = "TRAINING COMPLETE" if completed else "TIME EXPIRED"
+        subtitle = "All rounds cleared" if completed else "Try again and scan more drones"
+        panel = DirectFrame(
+            parent=self.app.aspect2d,
+            frameColor=(0.012, 0.030, 0.040, 0.96),
+            frameSize=(-0.54, 0.54, -0.40, 0.40),
+            pos=(0, 0, 0),
+            relief=1,
+        )
+        self.result_ui.append(panel)
+        for text, pos, scale, color in (
+            (title, (0, 0.23), 0.052, self.COLORS["gold"] if completed else self.COLORS["white"]),
+            (subtitle, (0, 0.13), 0.025, self.COLORS["muted"]),
+            ("SCORE  %05d" % snap.score, (0, 0.02), 0.040, self.COLORS["white"]),
+            ("TAGS  %02d     ACCURACY  %d%%" % (snap.tags, round(snap.accuracy)), (0, -0.07), 0.025, self.COLORS["teal"]),
+            ("BEST COMBO  %02d" % self.session.best_combo, (0, -0.14), 0.023, self.COLORS["muted"]),
+        ):
+            item = OnscreenText(
+                text=text, pos=pos, scale=scale, fg=color,
+                align=TextNode.ACenter, parent=self.app.aspect2d,
+            )
+            self.result_ui.append(item)
+
+        again = DirectButton(
+            parent=self.app.aspect2d, text="PLAY AGAIN", text_scale=0.034,
+            text_fg=(0.035, 0.06, 0.07, 1), text_pos=(0, -0.012),
+            frameSize=(-0.20, 0.20, -0.055, 0.055),
+            frameColor=(0.73, 0.48, 0.20, 1), pos=(-0.23, 0, -0.27),
+            scale=1, command=self._restart_session, pressEffect=True,
+        )
+        menu = DirectButton(
+            parent=self.app.aspect2d, text="MAIN MENU", text_scale=0.034,
+            text_fg=self.COLORS["white"], text_pos=(0, -0.012),
+            frameSize=(-0.20, 0.20, -0.055, 0.055),
+            frameColor=(0.075, 0.13, 0.16, 1), pos=(0.23, 0, -0.27),
+            scale=1, command=self.app._return_to_menu, pressEffect=True,
+        )
+        self.result_ui.extend((again, menu))
+
+    def _clear_result_overlay(self) -> None:
+        for item in self.result_ui:
+            item.destroy()
+        self.result_ui.clear()
+
+    def _restart_session(self) -> None:
+        self._clear_result_overlay()
+        for task_name in tuple(self.respawn_tasks):
+            self.app.taskMgr.remove(task_name)
+        self.respawn_tasks.clear()
+        for target in self.targets:
+            target["active"] = True
+            target["node"].show()
+        self.session.reset()
+        self.session.start()
+        self.session_recorded = False
+        self.paused = False
+        self.last_scan_time = -10.0
+        self.camera_controller.position = Vec3(0.0, -9.0, 1.70)
+        self.camera_controller.yaw = 0.0
+        self.camera_controller.pitch = 0.0
+        self.camera_controller.update_presentation(1.0 / 60.0)
+        self._refresh_hud()
+        self.status_text.setText("ROUND 01  /  FIND AND SCAN DRONES")
+
+    # ------------------------------------------------------------------
+    # Pause and overlay
+    # ------------------------------------------------------------------
+
     def _toggle_pause(self) -> None:
-        if self.destroyed:
+        if self.destroyed or self.session.state in ("won", "failed"):
             return
         if self.paused:
             self._close_pause()
@@ -610,55 +693,33 @@ class CSMobileGame:
         if getattr(self, "pause_panel", None) is not None:
             return
         self.paused = True
+        self._end_look_drag()
         self.app.input.clear()
         self.pause_panel = DirectFrame(
-            parent=self.app.aspect2d,
-            frameColor=(0.012, 0.030, 0.040, 0.94),
-            frameSize=(-0.46, 0.46, -0.34, 0.34),
-            pos=(0, 0, 0),
-            relief=1,
+            parent=self.app.aspect2d, frameColor=(0.012, 0.030, 0.040, 0.94),
+            frameSize=(-0.46, 0.46, -0.34, 0.34), pos=(0, 0, 0), relief=1,
         )
         self.pause_title = OnscreenText(
-            text="PAUSED",
-            pos=(0, 0.19),
-            scale=0.065,
-            fg=self.COLORS["white"],
-            align=TextNode.ACenter,
-            parent=self.app.aspect2d,
+            text="PAUSED", pos=(0, 0.19), scale=0.065,
+            fg=self.COLORS["white"], align=TextNode.ACenter, parent=self.app.aspect2d,
         )
         self.pause_hint = OnscreenText(
-            text="Training session paused",
-            pos=(0, 0.08),
-            scale=0.028,
-            fg=self.COLORS["muted"],
-            align=TextNode.ACenter,
-            parent=self.app.aspect2d,
+            text="Training session paused", pos=(0, 0.08), scale=0.028,
+            fg=self.COLORS["muted"], align=TextNode.ACenter, parent=self.app.aspect2d,
         )
         self.pause_resume = DirectButton(
-            parent=self.app.aspect2d,
-            text="RESUME",
-            text_scale=0.04,
-            text_fg=(0.03, 0.06, 0.07, 1),
-            text_pos=(0, -0.012),
+            parent=self.app.aspect2d, text="RESUME", text_scale=0.04,
+            text_fg=(0.03, 0.06, 0.07, 1), text_pos=(0, -0.012),
             frameSize=(-0.22, 0.22, -0.06, 0.06),
-            frameColor=(0.73, 0.48, 0.20, 1),
-            pos=(0, 0, -0.06),
-            scale=1,
-            command=self._close_pause,
-            pressEffect=True,
+            frameColor=(0.73, 0.48, 0.20, 1), pos=(0, 0, -0.06),
+            scale=1, command=self._close_pause, pressEffect=True,
         )
         self.pause_menu = DirectButton(
-            parent=self.app.aspect2d,
-            text="MAIN MENU",
-            text_scale=0.034,
-            text_fg=self.COLORS["white"],
-            text_pos=(0, -0.012),
+            parent=self.app.aspect2d, text="MAIN MENU", text_scale=0.034,
+            text_fg=self.COLORS["white"], text_pos=(0, -0.012),
             frameSize=(-0.22, 0.22, -0.06, 0.06),
-            frameColor=(0.075, 0.13, 0.16, 1),
-            pos=(0, 0, -0.22),
-            scale=1,
-            command=self.app._return_to_menu,
-            pressEffect=True,
+            frameColor=(0.075, 0.13, 0.16, 1), pos=(0, 0, -0.22),
+            scale=1, command=self.app._return_to_menu, pressEffect=True,
         )
 
     def _close_pause(self) -> None:
@@ -669,38 +730,33 @@ class CSMobileGame:
                 item.destroy()
                 setattr(self, name, None)
 
-    # ==================================================================
+    # ------------------------------------------------------------------
     # Cleanup
-    # ==================================================================
+    # ------------------------------------------------------------------
 
     def destroy(self) -> None:
         if self.destroyed:
             return
         self.destroyed = True
         self.paused = True
-
         self.app.taskMgr.remove("csmobile-fps-update")
         self.app.taskMgr.remove("csmobile-look-drag")
         self._end_look_drag()
         for task_name in tuple(self.respawn_tasks):
             self.app.taskMgr.remove(task_name)
         self.respawn_tasks.clear()
-
+        self.app.optimizer.remove_quality_listener(self._apply_quality_level)
         self.app.input.clear()
         for key, _action in self._active_keys:
             self.app.ignore(key)
             self.app.ignore(key + "-up")
         for key in self._action_keys:
             self.app.ignore(key)
-
         self._close_pause()
+        self._clear_result_overlay()
         for item in self.ui:
             item.destroy()
         self.ui.clear()
-
-        for pulse in self.pulses:
-            pulse["node"].removeNode()
-        self.pulses.clear()
         self.entities.clear(remove_nodes=False)
         if hasattr(self, "viewmodel") and not self.viewmodel.isEmpty():
             self.viewmodel.removeNode()
