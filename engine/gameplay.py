@@ -311,7 +311,7 @@ class CSMobileGame:
             (4.2, 8.4), (8.3, 5.2), (0.0, 3.9),
         ]
         for index, (x, y) in enumerate(positions):
-            node = build_drone_model(self.app.loader, self.root, index)
+            node = build_drone_model(self.app.loader, self.root, index, assets=self.app.assets)
             node.setPos(x, y, 2.3 + (index % 2) * 0.35)
             target = {
                 "id": index,
