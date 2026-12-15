@@ -12,6 +12,7 @@ class DTGEAudioManager:
         self.loader = loader
         self.assets = assets
         self._sounds: list[Any] = []
+        self.master_volume = 0.8
 
     def load_sound(self, relative_path: str | Path):
         path = self.assets.path(relative_path)
@@ -26,11 +27,14 @@ class DTGEAudioManager:
                 self._sounds.append(sound)
         return sound
 
+    def set_master_volume(self, value: float) -> None:
+        self.master_volume = max(0.0, min(1.0, float(value)))
+
     def play(self, sound, volume: float = 1.0, loop: bool = False) -> bool:
         if sound is None:
             return False
         try:
-            sound.setVolume(max(0.0, min(1.0, float(volume))))
+            sound.setVolume(max(0.0, min(1.0, float(volume))) * self.master_volume)
             sound.setLoop(bool(loop))
             sound.play()
             return True
