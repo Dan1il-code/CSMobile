@@ -25,6 +25,8 @@ class CSMobileScene(DTGEApplication):
         self.game = None
         self.menu_root = self.scenes.create("menu")
         self.menu_ui = []
+        self.settings_ui = []
+        self.profile_ui = []
         self.intro_texture = None
         self.intro_card = None
         self.intro_sound = None
@@ -36,6 +38,8 @@ class CSMobileScene(DTGEApplication):
         self.character = self._build_character()
         self._build_interface()
         self._build_logo()
+        self._build_settings_panel()
+        self._build_profile_panel()
         self.taskMgr.add(self._animate_scene, "csmobile-menu-animation")
         self.menu_root.hide()
         for item in self.menu_ui:
@@ -170,6 +174,9 @@ class CSMobileScene(DTGEApplication):
 
     def _show_main_menu(self):
         self.scenes.set_active("menu")
+        for collection in (self.menu_ui, self.settings_ui, self.profile_ui):
+            for item in collection:
+                item.hide()
         for item in self.menu_ui:
             item.show()
 
@@ -293,11 +300,151 @@ class CSMobileScene(DTGEApplication):
             frameColor=(0.78, 0.49, 0.20, 1), text_fg=(0.045, 0.065, 0.075, 1),
             **{k: v for k, v in button_common.items() if k not in ("frameColor", "text_fg")},
         )
-        profile = DirectButton(text="PROFILE", pos=(-0.91, 0, -0.29), command=self._show_notice, extraArgs=["Profile screen is planned."], **button_common)
-        collection = DirectButton(text="COLLECTION", pos=(-0.91, 0, -0.45), command=self._show_notice, extraArgs=["Collection screen is planned."], **button_common)
-        self.menu_ui.extend([play, profile, collection])
+        settings = DirectButton(text="SETTINGS", pos=(-0.91, 0, -0.29), command=self._open_settings, **button_common)
+        profile = DirectButton(text="PROFILE", pos=(-0.91, 0, -0.45), command=self._open_profile, **button_common)
+        self.menu_ui.extend([play, settings, profile])
         self._label("CSMOBILE  |  INDEPENDENT PROJECT", (-1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1))
         self._label("DTGE 0.3  |  PANDA3D", (1.22, -0.93), 0.020, (0.54, 0.63, 0.67, 1), TextNode.ARight)
+
+    def _screen_label(self, collection, text, pos, scale, color, align=TextNode.ACenter):
+        item = OnscreenText(
+            text=text,
+            pos=pos,
+            scale=scale,
+            fg=color,
+            align=align,
+            mayChange=True,
+            parent=self.aspect2d,
+        )
+        collection.append(item)
+        return item
+
+    def _screen_button(self, collection, label, pos, command, accent=False):
+        color = (0.73, 0.48, 0.20, 0.98) if accent else (0.075, 0.13, 0.16, 0.97)
+        text_color = (0.035, 0.06, 0.07, 1) if accent else (0.93, 0.96, 0.96, 1)
+        item = DirectButton(
+            parent=self.aspect2d,
+            text=label,
+            text_scale=0.034,
+            text_fg=text_color,
+            text_pos=(0, -0.012),
+            frameSize=(-0.23, 0.23, -0.055, 0.055),
+            frameColor=color,
+            relief=1,
+            pos=pos,
+            scale=1,
+            command=command,
+            pressEffect=True,
+        )
+        collection.append(item)
+        return item
+
+    def _build_settings_panel(self):
+        panel = DirectFrame(
+            parent=self.aspect2d,
+            frameColor=(0.018, 0.035, 0.047, 0.97),
+            frameSize=(-0.67, 0.67, -0.64, 0.64),
+            pos=(0, 0, 0),
+            relief=1,
+        )
+        self.settings_ui.append(panel)
+        self._screen_label(self.settings_ui, "GAME SETTINGS", (0, 0.47), 0.060, (0.96, 0.72, 0.36, 1))
+        self.quality_label = self._screen_label(
+            self.settings_ui, "GRAPHICS QUALITY", (0, 0.30), 0.028, (0.90, 0.94, 0.95, 1)
+        )
+        self._screen_button(self.settings_ui, "LOW", (-0.39, 0, 0.15), lambda: self._set_quality(0))
+        self._screen_button(self.settings_ui, "BALANCED", (0, 0, 0.15), lambda: self._set_quality(1))
+        self._screen_button(self.settings_ui, "HIGH", (0.39, 0, 0.15), lambda: self._set_quality(2))
+        self.fps_label = self._screen_label(self.settings_ui, "", (0, -0.02), 0.026, (0.70, 0.82, 0.84, 1))
+        self._screen_button(self.settings_ui, "TOGGLE FPS", (0, 0, -0.13), self._toggle_fps)
+        self.adaptive_label = self._screen_label(self.settings_ui, "", (0, -0.25), 0.026, (0.70, 0.82, 0.84, 1))
+        self._screen_button(self.settings_ui, "ADAPTIVE QUALITY", (0, 0, -0.36), self._toggle_adaptive)
+        rt_status = self.rt.status
+        rt_text = "RAY TRACING: AVAILABLE" if rt_status.available else "RAY TRACING: NOT AVAILABLE IN CURRENT RENDERER"
+        self.rt_label = self._screen_label(self.settings_ui, rt_text, (0, -0.49), 0.018, (0.60, 0.72, 0.75, 1))
+        self._screen_button(self.settings_ui, "BACK", (0, 0, -0.57), self._close_settings)
+        for item in self.settings_ui:
+            item.hide()
+        self._refresh_settings_labels()
+
+    def _refresh_settings_labels(self):
+        quality = ("LOW", "BALANCED", "HIGH")[self.optimizer.quality_level]
+        self.quality_label.setText("GRAPHICS QUALITY: " + quality)
+        self.fps_label.setText("FPS COUNTER: " + ("ON" if self.graphics.show_fps else "OFF"))
+        self.adaptive_label.setText("ADAPTIVE QUALITY: " + ("ON" if self.optimizer.adaptive else "OFF"))
+
+    def _open_settings(self):
+        for item in self.menu_ui:
+            item.hide()
+        for item in self.profile_ui:
+            item.hide()
+        self._refresh_settings_labels()
+        for item in self.settings_ui:
+            item.show()
+
+    def _close_settings(self):
+        for item in self.settings_ui:
+            item.hide()
+        for item in self.menu_ui:
+            item.show()
+
+    def _set_quality(self, level: int):
+        self.optimizer.set_quality_level(level)
+        self.graphics.quality_level = int(level)
+        self.save_profile()
+        self._refresh_settings_labels()
+
+    def _toggle_fps(self):
+        self.graphics.show_fps = not self.graphics.show_fps
+        self.setFrameRateMeter(self.graphics.show_fps)
+        self.save_profile()
+        self._refresh_settings_labels()
+
+    def _toggle_adaptive(self):
+        self.optimizer.adaptive = not self.optimizer.adaptive
+        self.graphics.adaptive_quality = self.optimizer.adaptive
+        self.save_profile()
+        self._refresh_settings_labels()
+
+    def _build_profile_panel(self):
+        panel = DirectFrame(
+            parent=self.aspect2d,
+            frameColor=(0.018, 0.035, 0.047, 0.97),
+            frameSize=(-0.62, 0.62, -0.53, 0.53),
+            pos=(0, 0, 0),
+            relief=1,
+        )
+        self.profile_ui.append(panel)
+        self._screen_label(self.profile_ui, "PLAYER PROFILE", (0, 0.36), 0.060, (0.96, 0.72, 0.36, 1))
+        self.profile_name_label = self._screen_label(self.profile_ui, "", (0, 0.18), 0.036, (0.92, 0.95, 0.95, 1))
+        self.profile_best_label = self._screen_label(self.profile_ui, "", (0, 0.04), 0.030, (0.18, 0.78, 0.76, 1))
+        self.profile_totals_label = self._screen_label(self.profile_ui, "", (0, -0.08), 0.026, (0.70, 0.82, 0.84, 1))
+        self.profile_runs_label = self._screen_label(self.profile_ui, "", (0, -0.18), 0.026, (0.70, 0.82, 0.84, 1))
+        self._screen_button(self.profile_ui, "BACK", (0, 0, -0.38), self._close_profile)
+        for item in self.profile_ui:
+            item.hide()
+
+    def _open_profile(self):
+        profile = self.profile_data
+        for item in self.menu_ui:
+            item.hide()
+        for item in self.settings_ui:
+            item.hide()
+        self.profile_name_label.setText("PLAYER: " + profile["player_name"])
+        self.profile_best_label.setText("BEST SCORE: %05d" % profile["best_score"])
+        self.profile_totals_label.setText("TOTAL SCORE: %07d" % profile["total_score"])
+        self.profile_runs_label.setText(
+            "COMPLETED: %d    INCOMPLETE: %d"
+            % (profile["completed_sessions"], profile["failed_sessions"])
+        )
+        for item in self.profile_ui:
+            item.show()
+
+    def _close_profile(self):
+        for item in self.profile_ui:
+            item.hide()
+        for item in self.menu_ui:
+            item.show()
 
     def _build_logo(self):
         logo_path = self.assets.path("logo.png")
