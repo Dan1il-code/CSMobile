@@ -1,4 +1,4 @@
-"""Round-based arcade training session state."""
+"""Round-based arcade scanning challenge state."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,17 +16,17 @@ class SessionSnapshot:
     round_number: int
     round_count: int
     time_left: float
-    hits_in_round: int
+    tags_in_round: int
     round_goal: int
     score: int
-    shots: int
-    hits: int
+    scans: int
+    tags: int
     combo: int
     accuracy: float
 
 
 class TrainingSession:
-    """Three-round timed target-tag challenge with score and combo tracking."""
+    """Three-round timed challenge focused on scanning and tagging drones."""
 
     DEFAULT_ROUNDS = (
         RoundSpec(duration=45.0, target_goal=5),
@@ -49,10 +49,10 @@ class TrainingSession:
         self.state = "ready"
         self.round_index = 0
         self.time_left = self.rounds[0].duration
-        self.hits_in_round = 0
+        self.tags_in_round = 0
         self.score = 0
-        self.shots = 0
-        self.hits = 0
+        self.scans = 0
+        self.tags = 0
         self.combo = 0
         self.best_combo = 0
         self.combo_remaining = 0.0
@@ -68,30 +68,30 @@ class TrainingSession:
 
     @property
     def accuracy(self) -> float:
-        return (self.hits / self.shots * 100.0) if self.shots else 0.0
+        return (self.tags / self.scans * 100.0) if self.scans else 0.0
 
     def start(self) -> None:
         if self.state == "ready":
             self.state = "active"
 
-    def record_shot(self) -> bool:
+    def record_scan(self) -> bool:
         if self.state != "active":
             return False
-        self.shots += 1
+        self.scans += 1
         return True
 
-    def record_hit(self) -> int:
+    def record_tag(self) -> int:
         if self.state != "active":
             return 0
-        self.hits += 1
-        self.hits_in_round += 1
+        self.tags += 1
+        self.tags_in_round += 1
         self.combo = self.combo + 1 if self.combo_remaining > 0 else 1
         self.combo_remaining = self.combo_window
         self.best_combo = max(self.best_combo, self.combo)
         points = 100 + min(self.combo - 1, 4) * 25
         self.score += points
 
-        if self.hits_in_round >= self.current_round.target_goal:
+        if self.tags_in_round >= self.current_round.target_goal:
             if self.round_index + 1 >= len(self.rounds):
                 self.state = "won"
             else:
@@ -112,7 +112,7 @@ class TrainingSession:
             self.intermission_left = max(0.0, self.intermission_left - dt)
             if self.intermission_left <= 0.0:
                 self.round_index += 1
-                self.hits_in_round = 0
+                self.tags_in_round = 0
                 self.time_left = self.current_round.duration
                 self.state = "active"
                 self.combo = 0
@@ -125,11 +125,11 @@ class TrainingSession:
             round_number=self.round_number,
             round_count=len(self.rounds),
             time_left=self.time_left,
-            hits_in_round=self.hits_in_round,
+            tags_in_round=self.tags_in_round,
             round_goal=self.current_round.target_goal,
             score=self.score,
-            shots=self.shots,
-            hits=self.hits,
+            scans=self.scans,
+            tags=self.tags,
             combo=self.combo,
             accuracy=self.accuracy,
         )
