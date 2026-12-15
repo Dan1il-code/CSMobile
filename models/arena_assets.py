@@ -93,7 +93,25 @@ def build_player_model(loader, parent):
     return root
 
 
-def build_drone_model(loader, parent, index=0):
+def build_drone_model(loader, parent, index=0, assets=None):
+    """Load a Blender-authored drone when installed; otherwise build a fallback."""
+    variants = ("scout", "striker", "sentinel")
+    variant_name = variants[index % len(variants)]
+    if assets is not None:
+        relative_path = "models/drones/csmobile_drone_%s.bam" % variant_name
+        try:
+            if assets.exists(relative_path):
+                model = loader.loadModel(assets.panda_path(relative_path))
+                if model is not None and not model.isEmpty():
+                    root = parent.attachNewNode("training-drone-%d-blender" % index)
+                    model.reparentTo(root)
+                    # Blender asset geometry is authored around Z=1.3 m.
+                    model.setZ(-1.30)
+                    model.setScale(0.90)
+                    return root
+        except Exception as exc:
+            print("CSMobile Blender drone unavailable; using procedural fallback:", exc)
+
     """Build one of three readable, friendly training-drone silhouettes."""
     root = parent.attachNewNode("training-drone-%d" % index)
     palettes = (
