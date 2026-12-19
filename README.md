@@ -164,10 +164,11 @@ blender --background --python tools/create_character_blender.py
 ```
 
 Скрипт создаёт:
-- `assets/characters/csmobile_hero.blend` — редактируемая сцена Blender;
-- `assets/characters/csmobile_hero.glb` — экспорт модели, рига и анимации в glTF Binary.
+- `models/characters/csmobile_hero.blend` — редактируемая сцена Blender;
+- `models/characters/csmobile_hero.glb` — экспорт модели, рига и анимации в glTF Binary;
+- `models/characters/csmobile_hero.bam` — модель для Panda3D, если установлена host-зависимость `panda3d-gltf` и доступна команда `gltf2bam`.
 
-Это генератор исходника модели: бинарные `.blend` и `.glb` появятся после запуска Blender и пока не лежат в репозитории. Перед подключением GLB к Android-сцене нужно проверить импортёр glTF и производительность на целевом устройстве.
+Нативное меню сначала пытается загрузить BAM-модель, а при её отсутствии автоматически использует процедурного персонажа. Это сохраняет запуск игры в чистом checkout и не делает Blender обязательным для сборки.
 
 ## Contributors
 
@@ -184,3 +185,21 @@ blender --background --python tools/create_character_blender.py
 - Submit changes through Pull Requests for review.
 - Keep `main` stable; merge changes after review and testing.
 - Test the game after integrating changes, especially before preparing an Android build.
+
+
+## Визуальное обновление моделей
+
+Тренировочные дроны теперь имеют три различающихся силуэта и цветовые схемы. Blender-персонаж можно экспортировать в Panda3D BAM для нативного меню; runtime сохраняет процедурный fallback. Для преобразования GLB в BAM используется `panda3d-gltf`, установленный только в host/dev `requirements.txt`. Android-зависимости не расширяются этим Python-плагином.
+
+
+### Импорт моделей из Blender Bridge
+
+После экспорта моделей из Blender Bridge скопируйте их из папки `CSMobile Asset Pack/Exports` на компьютер с checkout репозитория. Затем из корня проекта выполните:
+
+```bat
+py -3.13 tools/import_blender_assets.py "C:\путь\к\CSMobile Asset Pack\Exports"
+```
+
+Скрипт проверяет GLB v2, копирует исходные модели в `models/characters`, `models/drones` и `models/arena`, а затем преобразует модели персонажа и дронов в Panda3D BAM через `gltf2bam`. Исходные GLB сохраняются рядом с BAM. Если конвертер не установлен, скрипт завершится с подсказкой; режим `--skip-bam` копирует только исходники, а игра продолжает использовать процедурные модели до появления BAM-файлов.
+
+Персонаж меню и тренировочные дроны автоматически используют BAM-модели, если файлы присутствуют. При отсутствии или ошибке загрузки остаётся процедурный fallback. Импортёр работает только с локальными файлами и не открывает сетевые порты.

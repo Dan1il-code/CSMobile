@@ -3,3 +3,6 @@
 # the corresponding stable release is published on PyPI.
 --extra-index-url https://archive.panda3d.org/
 panda3d==1.11.0.dev4085+shaderpipeline.388
+
+# Development-time GLB to Panda3D BAM conversion utility.
+panda3d-gltf==1.3.0
