@@ -175,7 +175,8 @@ blender --background --python tools/create_character_blender.py
 - **Project creator** — project direction, design decisions, development and testing.
 - [**RalseiFan67**](https://github.com/RalseiFan67) — team contributor; development.
 - **ChatGPT (OpenAI)** — AI-assisted coding, debugging, architecture suggestions, and documentation.
-- **Claude (Antropic) (Added by [**RalseiFan67**](https://github.com/RalseiFan67))** - AI-assisted coding.
+- **Claude #1 (Dan1il's Claude)** — AI-assisted coding, implementation, and code review.
+- **Claude #2 (RalseiFan67's Claude)** — AI-assisted coding, implementation, and code review.
 - **Kimi (MoonshotAI)** - AI-assisted coding.
 
 ## Team workflow
@@ -186,6 +187,46 @@ blender --background --python tools/create_character_blender.py
 - Keep `main` stable; merge changes after review and testing.
 - Test the game after integrating changes, especially before preparing an Android build.
 
+
+
+## AI-assisted development workflow
+
+This project may be developed with help from three separate AI assistants. The two Claude sessions belong to different people and must never be treated as one shared assistant or one shared work session:
+
+| Label | Who uses it | Role |
+|---|---|---|
+| **ChatGPT** | Project owner (Dan1il) | Main coordinator: helps plan architecture, split tasks, review changes, debug integration issues, and maintain project documentation. |
+| **Claude #1 — Dan1il's Claude** | Dan1il | Implements tasks explicitly assigned to Claude #1, analyzes code, and reports changed files and test results. |
+| **Claude #2 — RalseiFan67's Claude** | RalseiFan67 | Implements tasks explicitly assigned to Claude #2, analyzes code, and reports changed files and test results. |
+
+### Rules to prevent confusion and conflicting changes
+
+1. **Always identify the assistant.** Start task reports and commit messages with `[ChatGPT]`, `[Claude-1]`, or `[Claude-2]`.
+2. **One task, one owner.** Before editing, agree who owns the task and list the files that assistant may change.
+3. **Do not edit the same file at the same time.** If another assistant is already changing a file, work on different files or wait for its Pull Request to be reviewed and merged.
+4. **Use separate branches.** Suggested names: `ai/chatgpt/<task>`, `ai/claude-1/<task>`, and `ai/claude-2/<task>`. Never push experimental work directly to `main`.
+5. **Do not overwrite other work.** Fetch the latest branch before starting. Do not replace a whole file with an older copy just to apply a small change; preserve unrelated changes.
+6. **Every handoff must include:** purpose, files changed, important design decisions, commands/tests run, test results, known issues, and the branch or Pull Request URL.
+7. **Review before integration.** ChatGPT helps coordinate integration and check for conflicts; the project owner makes the final decision before merging into `main`.
+8. **Be honest about testing.** Never say a build or test passed unless it was actually run. Clearly mark untested code and platform-specific assumptions.
+9. **Keep project facts current.** Read the existing source and build configuration before proposing architecture changes. Do not assume that old plans or documentation describe the current implementation.
+
+### Task handoff template
+
+```text
+Assistant: [ChatGPT / Claude-1 / Claude-2]
+Task:
+Allowed files:
+Do not modify:
+Implementation notes:
+Tests/commands run:
+Results:
+Known issues:
+Branch / Pull Request:
+Next handoff:
+```
+
+If two assistants propose conflicting implementations, stop and compare the actual source, requirements, and test results before choosing one. Do not combine incompatible changes automatically.
 
 ## Визуальное обновление моделей
 
