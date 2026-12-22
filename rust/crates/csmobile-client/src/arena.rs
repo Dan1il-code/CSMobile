@@ -662,10 +662,7 @@ fn move_pulses(
     time: Res<Time>,
     mut commands: Commands,
     mut pulses: Query<(Entity, &mut Transform, &mut PulseProjectile)>,
-    targets: Query<
-        (Entity, &Transform),
-        (With<ScanTarget>, Without<PulseProjectile>),
-    >,
+    targets: Query<(Entity, &Transform), (With<ScanTarget>, Without<PulseProjectile>)>,
     assets: Res<PulseAssets>,
     mut state: ResMut<ActiveSession>,
     mut feedback: ResMut<CombatFeedback>,
