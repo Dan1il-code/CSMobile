@@ -37,7 +37,7 @@ pub struct SessionCommand {
 }
 
 #[derive(Resource, Default)]
-pub struct ScanControl {
+pub struct PulseFireControl {
     pub requested: bool,
 }
 
@@ -56,6 +56,12 @@ pub struct HudReadout;
 
 #[derive(Component)]
 pub struct ResultsReadout;
+
+#[derive(Component)]
+pub struct WeaponReadout;
+
+#[derive(Component)]
+pub struct CombatFeedbackReadout;
 
 #[derive(Component)]
 struct SettingsLabel;
@@ -77,7 +83,7 @@ impl Plugin for GameUiPlugin {
         app.init_resource::<GameScreen>()
             .init_resource::<GameSettings>()
             .init_resource::<SessionCommand>()
-            .init_resource::<ScanControl>()
+            .init_resource::<PulseFireControl>()
             .add_systems(Startup, setup_ui)
             .add_systems(
                 Update,
@@ -223,7 +229,7 @@ fn spawn_main_menu(commands: &mut Commands) {
                         ),
                         (
                             Text::new(
-                                "Исследуй тренировочную арену, находи цели и проверяй точность сканирования.\n\nНовая нативная версия CSMobile на Rust и Bevy.",
+                                "Выходи на тренировочный полигон, наводись на летающие мишени и поражай их энергетическими импульсами.\n\nНативная версия CSMobile на Rust и Bevy.",
                             ),
                             TextFont {
                                 font_size: FontSize::Px(18.0),
@@ -279,7 +285,7 @@ fn spawn_main_menu(commands: &mut Commands) {
                         ),
                         (
                             Text::new(
-                                "РЕЖИМ\nТри раунда\n\nЦЕЛИ\nЛетающие тренировочные дроны\n\nУПРАВЛЕНИЕ\nКлавиатура, мышь и сенсорный экран",
+                                "РЕЖИМ\nТри раунда\n\nОБОРУДОВАНИЕ\nЭнергетический импульсный излучатель\n\nЦЕЛИ\nЛетающие тренировочные дроны",
                             ),
                             TextFont {
                                 font_size: FontSize::Px(15.0),
@@ -410,7 +416,7 @@ fn spawn_settings(commands: &mut Commands) {
                 ),
                 (
                     Text::new(
-                        "Мышь: зажми левую кнопку в игре, чтобы вернуть захват курсора можно нажать Escape. На телефоне используй левую и правую половины экрана.",
+                        "Мышь: удерживай левую кнопку, чтобы выпускать импульсы. На телефоне используй левый стик движения, правую область обзора и кнопку PULSE.",
                     ),
                     TextFont {
                         font_size: FontSize::Px(14.0),
@@ -464,7 +470,7 @@ fn spawn_help(commands: &mut Commands) {
                 ),
                 (
                     Text::new(
-                        "ПК\nW A S D     Перемещение\nМышь             Обзор\nShift               Ускорение\nSpace / E       Сканирование\nEscape            Пауза\n\nСЕНСОРНЫЙ ЭКРАН\nЛевая сторона — виртуальный стик движения.\nПравая сторона — свайп для обзора.\nКнопки SCAN и PAUSE — действия.",
+                        "ПК\nW A S D     Перемещение\nМышь             Обзор\nЛКМ               Энергетический импульс\nR                    Перезарядить излучатель\nShift               Ускорение\nEscape            Пауза\n\nСЕНСОРНЫЙ ЭКРАН\nЛевая сторона — виртуальный стик движения.\nПравая сторона — свайп для обзора.\nPULSE и PAUSE — игровые действия.",
                     ),
                     TextFont {
                         font_size: FontSize::Px(17.0),
@@ -514,7 +520,7 @@ fn spawn_hud(commands: &mut Commands) {
                     BackgroundColor(Color::srgba(0.02, 0.04, 0.05, 0.82)),
                     children![
                         (
-                            Text::new("CSMOBILE  /  TRAINING"),
+                            Text::new("CSMOBILE  /  TRAINING RANGE"),
                             TextFont {
                                 font_size: FontSize::Px(12.0),
                                 ..default()
@@ -524,6 +530,34 @@ fn spawn_hud(commands: &mut Commands) {
                         (
                             Text::new("РАУНД 1/3  •  ЦЕЛИ 0/5  •  ВРЕМЯ 45"),
                             HudReadout,
+                            TextFont {
+                                font_size: FontSize::Px(17.0),
+                                ..default()
+                            },
+                            TextColor(TEXT),
+                        ),
+                    ],
+                ),
+                (
+                    Node {
+                        padding: UiRect::all(px(14)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(4),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.02, 0.04, 0.05, 0.82)),
+                    children![
+                        (
+                            Text::new("PULSE EMITTER"),
+                            TextFont {
+                                font_size: FontSize::Px(11.0),
+                                ..default()
+                            },
+                            TextColor(ACCENT),
+                        ),
+                        (
+                            Text::new("ENERGY 100%"),
+                            WeaponReadout,
                             TextFont {
                                 font_size: FontSize::Px(17.0),
                                 ..default()
@@ -582,14 +616,14 @@ fn spawn_hud(commands: &mut Commands) {
                             },
                             TextColor(MUTED),
                         ),
-                        (action_button("SCAN"), observe(request_scan)),
+                        (action_button("PULSE  /  FIRE"), observe(request_pulse)),
                     ],
                 ),
             ],
         ));
     });
 
-    // Center reticle, purely for aligning the scanner with training targets.
+    // Center reticle for aiming at the floating training targets.
     commands.spawn((
         UiLayer::Hud,
         Node {
@@ -598,7 +632,7 @@ fn spawn_hud(commands: &mut Commands) {
             top: percent(50),
             ..default()
         },
-        Text::new("⊕"),
+        Text::new("+"),
         TextFont {
             font_size: FontSize::Px(30.0),
             ..default()
@@ -923,8 +957,8 @@ fn resume_game(
     set_cursor(&mut cursors, true);
 }
 
-fn request_scan(_: On<Activate>, mut scan: ResMut<ScanControl>) {
-    scan.requested = true;
+fn request_pulse(_: On<Activate>, mut pulse: ResMut<PulseFireControl>) {
+    pulse.requested = true;
 }
 
 fn increase_sensitivity(_: On<Activate>, mut settings: ResMut<GameSettings>) {
