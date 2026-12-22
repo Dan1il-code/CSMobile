@@ -39,6 +39,7 @@ pub struct SessionCommand {
 #[derive(Resource, Default)]
 pub struct PulseFireControl {
     pub requested: bool,
+    pub recharge_requested: bool,
 }
 
 #[derive(Component, Clone, Copy)]
@@ -416,7 +417,7 @@ fn spawn_settings(commands: &mut Commands) {
                 ),
                 (
                     Text::new(
-                        "Мышь: удерживай левую кнопку, чтобы выпускать импульсы. На телефоне используй левый стик движения, правую область обзора и кнопку PULSE.",
+                        "Мышь: удерживай левую кнопку, чтобы выпускать импульсы; R запускает зарядку. На телефоне используй левый стик, правую область обзора и кнопки PULSE / RECHARGE.",
                     ),
                     TextFont {
                         font_size: FontSize::Px(14.0),
@@ -470,7 +471,7 @@ fn spawn_help(commands: &mut Commands) {
                 ),
                 (
                     Text::new(
-                        "ПК\nW A S D     Перемещение\nМышь             Обзор\nЛКМ               Энергетический импульс\nR                    Перезарядить излучатель\nShift               Ускорение\nEscape            Пауза\n\nСЕНСОРНЫЙ ЭКРАН\nЛевая сторона — виртуальный стик движения.\nПравая сторона — свайп для обзора.\nPULSE и PAUSE — игровые действия.",
+                        "ПК\nW A S D     Перемещение\nМышь             Обзор\nЛКМ               Энергетический импульс\nR                    Зарядить излучатель\nShift               Ускорение\nEscape            Пауза\n\nСЕНСОРНЫЙ ЭКРАН\nЛевая сторона — виртуальный стик движения.\nПравая сторона — свайп для обзора.\nPULSE, RECHARGE и PAUSE — игровые действия.",
                     ),
                     TextFont {
                         font_size: FontSize::Px(17.0),
@@ -617,11 +618,31 @@ fn spawn_hud(commands: &mut Commands) {
                             TextColor(MUTED),
                         ),
                         (action_button("PULSE  /  FIRE"), observe(request_pulse)),
+                        (secondary_button("RECHARGE"), observe(request_recharge)),
                     ],
                 ),
             ],
         ));
     });
+
+    // Context feedback sits below the reticle.
+    commands.spawn((
+        UiLayer::Hud,
+        Node {
+            position_type: PositionType::Absolute,
+            left: percent(50),
+            top: percent(55),
+            ..default()
+        },
+        Text::new("НАВЕДИСЬ НА ДРОН И НАЖМИ PULSE"),
+        CombatFeedbackReadout,
+        TextFont {
+            font_size: FontSize::Px(14.0),
+            ..default()
+        },
+        TextColor(TEXT),
+        Visibility::Hidden,
+    ));
 
     // Center reticle for aiming at the floating training targets.
     commands.spawn((
@@ -959,6 +980,10 @@ fn resume_game(
 
 fn request_pulse(_: On<Activate>, mut pulse: ResMut<PulseFireControl>) {
     pulse.requested = true;
+}
+
+fn request_recharge(_: On<Activate>, mut pulse: ResMut<PulseFireControl>) {
+    pulse.recharge_requested = true;
 }
 
 fn increase_sensitivity(_: On<Activate>, mut settings: ResMut<GameSettings>) {
