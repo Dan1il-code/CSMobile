@@ -57,6 +57,9 @@ pub struct HudReadout;
 #[derive(Component)]
 struct SettingsLabel;
 
+#[derive(Component)]
+struct PrimaryActionButton;
+
 const BG: Color = Color::srgb(0.025, 0.039, 0.052);
 const PANEL: Color = Color::srgb(0.047, 0.067, 0.082);
 const PANEL_LIGHT: Color = Color::srgb(0.075, 0.103, 0.12);
@@ -86,7 +89,14 @@ impl Plugin for GameUiPlugin {
 }
 
 fn setup_ui(mut commands: Commands) {
-    commands.spawn(Camera2d);
+    commands.spawn((
+        Camera2d,
+        Camera {
+            order: 1,
+            clear_color: ClearColorConfig::None,
+            ..default()
+        },
+    ));
 
     spawn_main_menu(&mut commands);
     spawn_settings(&mut commands);
@@ -705,6 +715,7 @@ fn spawn_results(commands: &mut Commands) {
 
 fn action_button(label: &str) -> impl Bundle {
     (
+        PrimaryActionButton,
         UiButton,
         Hovered::default(),
         Node {
@@ -781,15 +792,20 @@ fn sync_screen_visibility(
 }
 
 fn style_buttons(
-    mut buttons: Query<(&Hovered, Has<Pressed>, &mut BackgroundColor), With<UiButton>>,
+    mut buttons: Query<
+        (&Hovered, Has<Pressed>, Has<PrimaryActionButton>, &mut BackgroundColor),
+        With<UiButton>,
+    >,
 ) {
-    for (hovered, pressed, mut background) in &mut buttons {
+    for (hovered, pressed, primary, mut background) in &mut buttons {
         background.0 = if pressed {
             Color::srgb(0.15, 0.58, 0.56)
         } else if hovered.get() {
             Color::srgb(0.12, 0.34, 0.35)
+        } else if primary {
+            Color::srgb(0.10, 0.42, 0.42)
         } else {
-            Color::srgb(0.075, 0.15, 0.17)
+            PANEL_LIGHT
         };
     }
 }
