@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/csmobile-core",
+    "crates/csmobile-client",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+bevy = "0.20.1"
+csmobile-core = { path = "crates/csmobile-core" }
+
+# Keep iterative development builds reasonably fast while optimizing dependencies.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
