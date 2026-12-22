@@ -127,6 +127,12 @@ struct PulseAssets {
 }
 
 #[derive(Resource)]
+struct TargetAssets {
+    mesh: Handle<Mesh>,
+    material: Handle<StandardMaterial>,
+}
+
+#[derive(Resource)]
 struct ActiveSession {
     session: TrainingSession,
     last_state: SessionState,
@@ -312,8 +318,42 @@ fn setup_arena(
         );
     }
 
-    // A total of 21 targets supports the 5 + 7 + 9 round goals.
-    let target_positions = [
+    // Keep shared target assets so a fresh session can respawn the range.
+    let target_assets = TargetAssets {
+        mesh: meshes.add(Sphere::new(0.38).mesh().uv(24, 16)),
+        material: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.14, 0.82, 0.78),
+            emissive: LinearRgba::rgb(0.05, 0.38, 0.34),
+            metallic: 0.45,
+            perceptual_roughness: 0.26,
+            ..default()
+        }),
+    };
+    commands.insert_resource(TargetAssets {
+        mesh: target_assets.mesh.clone(),
+        material: target_assets.material.clone(),
+    });
+    spawn_training_targets(&mut commands, &target_assets);
+
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 11_000.0,
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.85, -0.55, 0.0)),
+    ));
+
+    commands.insert_resource(GlobalAmbientLight {
+        color: Color::srgb(0.48, 0.62, 0.68),
+        brightness: 260.0,
+        ..default()
+    });
+}
+
+fn spawn_training_targets(commands: &mut Commands, assets: &TargetAssets) {
+    // Twenty-one harmless floating drones support the 5 + 7 + 9 round goals.
+    let positions = [
         Vec3::new(0.0, 1.7, 0.0),
         Vec3::new(-5.0, 1.8, -1.0),
         Vec3::new(5.0, 1.8, -1.0),
@@ -337,21 +377,12 @@ fn setup_arena(
         Vec3::new(0.0, 2.0, -10.0),
     ];
 
-    let target_mesh = meshes.add(Sphere::new(0.38).mesh().uv(24, 16));
-    let target_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.14, 0.82, 0.78),
-        emissive: LinearRgba::rgb(0.05, 0.38, 0.34),
-        metallic: 0.45,
-        perceptual_roughness: 0.26,
-        ..default()
-    });
-
-    for (index, position) in target_positions.into_iter().enumerate() {
+    for (index, position) in positions.into_iter().enumerate() {
         commands.spawn((
-            Name::new(format!("Training scan target {index:02}")),
+            Name::new(format!("Training drone {index:02}")),
             ScanTarget,
-            Mesh3d(target_mesh.clone()),
-            MeshMaterial3d(target_material.clone()),
+            Mesh3d(assets.mesh.clone()),
+            MeshMaterial3d(assets.material.clone()),
             Transform::from_translation(position),
             TargetMotion {
                 base_y: position.y,
@@ -359,21 +390,6 @@ fn setup_arena(
             },
         ));
     }
-
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 11_000.0,
-            shadow_maps_enabled: true,
-            ..default()
-        },
-        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.85, -0.55, 0.0)),
-    ));
-
-    commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.48, 0.62, 0.68),
-        brightness: 260.0,
-        ..default()
-    });
 }
 
 fn spawn_box(
@@ -391,10 +407,25 @@ fn spawn_box(
     ));
 }
 
-fn apply_session_command(mut command: ResMut<SessionCommand>, mut state: ResMut<ActiveSession>) {
+fn apply_session_command(
+    mut command: ResMut<SessionCommand>,
+    mut state: ResMut<ActiveSession>,
+    mut commands: Commands,
+    targets: Query<Entity, With<ScanTarget>>,
+    target_assets: Res<TargetAssets>,
+    pulses: Query<Entity, With<PulseProjectile>>,
+) {
     if !command.start_requested {
         return;
     }
+
+    for entity in &targets {
+        commands.entity(entity).despawn();
+    }
+    for entity in &pulses {
+        commands.entity(entity).despawn();
+    }
+    spawn_training_targets(&mut commands, &target_assets);
 
     state.session = TrainingSession::default();
     state.session.start();
