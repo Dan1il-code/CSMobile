@@ -1,0 +1,10 @@
+[package]
+name = "csmobile-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bevy-based CSMobile game client"
+
+[dependencies]
+bevy.workspace = true
+csmobile-core.workspace = true
