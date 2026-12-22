@@ -59,6 +59,12 @@ impl Default for PlayerMotion {
 #[derive(Component)]
 struct ScanTarget;
 
+#[derive(Component)]
+struct TargetMotion {
+    base_y: f32,
+    phase: f32,
+}
+
 #[derive(Resource, Default)]
 struct TouchControls {
     /// X is strafe, positive Y is forward. Values are clamped to unit length.
@@ -223,6 +229,10 @@ fn setup_arena(
             Mesh3d(target_mesh.clone()),
             MeshMaterial3d(target_material.clone()),
             Transform::from_translation(position),
+            TargetMotion {
+                base_y: position.y,
+                phase: index as f32 * 0.7,
+            },
         ));
     }
 
@@ -240,7 +250,7 @@ fn setup_arena(
         )),
     ));
 
-    commands.insert_resource(AmbientLight {
+    commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.48, 0.62, 0.68),
         brightness: 260.0,
         ..default()
@@ -444,11 +454,10 @@ fn scan_targets(
 
 fn tick_session(
     time: Res<Time>,
-    screen: Res<GameScreen>,
     mut game_screen: ResMut<GameScreen>,
     mut state: ResMut<ActiveSession>,
 ) {
-    if *screen != GameScreen::Playing {
+    if *game_screen != GameScreen::Playing {
         return;
     }
 
@@ -498,16 +507,16 @@ fn update_hud(
 fn animate_targets(
     screen: Res<GameScreen>,
     time: Res<Time>,
-    mut targets: Query<&mut Transform, With<ScanTarget>>,
+    mut targets: Query<(&mut Transform, &TargetMotion), With<ScanTarget>>,
 ) {
     if *screen != GameScreen::Playing && *screen != GameScreen::MainMenu {
         return;
     }
 
     let t = time.elapsed_secs();
-    for (index, mut transform) in targets.iter_mut().enumerate() {
-        let phase = t * 1.4 + index as f32 * 0.7;
-        transform.translation.y += phase.sin() * 0.0015;
+    for (mut transform, motion) in &mut targets {
+        let phase = t * 1.4 + motion.phase;
+        transform.translation.y = motion.base_y + phase.sin() * 0.16;
         transform.rotate_y(0.35 * time.delta_secs());
     }
 }
