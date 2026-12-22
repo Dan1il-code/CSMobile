@@ -18,8 +18,11 @@ jobs:
     name: Format and test (Windows)
     runs-on: windows-latest
     steps:
-      - name: Check out repository
+      - name: Check out Rust migration branch
         uses: actions/checkout@v4
+        with:
+          # Use the branch ref directly; this also works with API-created commits.
+          ref: ai/chatgpt/rust-port
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
