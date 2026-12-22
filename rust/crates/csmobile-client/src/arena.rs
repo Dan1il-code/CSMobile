@@ -5,7 +5,9 @@ use bevy::{
 };
 use csmobile_core::{SessionState, TrainingSession};
 
-use crate::ui::{GameScreen, GameSettings, HudReadout, ScanControl, SessionCommand};
+use crate::ui::{
+    GameScreen, GameSettings, HudReadout, ResultsReadout, ScanControl, SessionCommand,
+};
 
 const SCAN_ALIGNMENT_THRESHOLD: f32 = 0.965_925_8;
 const SCAN_MAX_DISTANCE: f32 = 30.0;
@@ -413,9 +415,10 @@ fn scan_targets(
         return;
     }
 
-    let requested = keyboard.just_pressed(KeyCode::Space)
-        || keyboard.just_pressed(KeyCode::KeyE)
-        || std::mem::take(&mut scan_control.requested);
+    let touch_requested = std::mem::take(&mut scan_control.requested);
+    let requested = touch_requested
+        || keyboard.just_pressed(KeyCode::Space)
+        || keyboard.just_pressed(KeyCode::KeyE);
     if !requested {
         return;
     }
@@ -481,26 +484,41 @@ fn tick_session(
 fn update_hud(
     screen: Res<GameScreen>,
     state: Res<ActiveSession>,
-    mut readouts: Query<&mut Text, With<HudReadout>>,
+    mut hud: Query<&mut Text, With<HudReadout>>,
+    mut results: Query<&mut Text, With<ResultsReadout>>,
 ) {
-    if *screen != GameScreen::Playing {
-        return;
-    }
-
     let snapshot = state.session.snapshot();
-    let remaining = snapshot.time_left.ceil() as u32;
 
-    for mut text in &mut readouts {
-        text.0 = format!(
-            "РАУНД {}/{}  •  ЦЕЛИ {}/{}  •  ВРЕМЯ {}  •  ОЧКИ {}  •  КОМБО x{}",
-            snapshot.round_number,
-            snapshot.round_count,
-            snapshot.tags_in_round,
-            snapshot.round_goal,
-            remaining,
-            snapshot.score,
-            snapshot.combo,
-        );
+    if *screen == GameScreen::Playing {
+        let remaining = snapshot.time_left.ceil() as u32;
+        for mut text in &mut hud {
+            text.0 = format!(
+                "РАУНД {}/{}  •  ЦЕЛИ {}/{}  •  ВРЕМЯ {}  •  ОЧКИ {}  •  КОМБО x{}",
+                snapshot.round_number,
+                snapshot.round_count,
+                snapshot.tags_in_round,
+                snapshot.round_goal,
+                remaining,
+                snapshot.score,
+                snapshot.combo,
+            );
+        }
+    } else if *screen == GameScreen::Results {
+        for mut text in &mut results {
+            text.0 = format!(
+                "РЕЗУЛЬТАТ: {}\nОЧКИ: {}\nЦЕЛИ: {}\nСКАНИРОВАНИЙ: {}\nТОЧНОСТЬ: {:.1}%\nЛУЧШЕЕ КОМБО: x{}",
+                if snapshot.state == SessionState::Won {
+                    "ТРЕНИРОВКА ПРОЙДЕНА"
+                } else {
+                    "ВРЕМЯ ЗАКОНЧИЛОСЬ"
+                },
+                snapshot.score,
+                snapshot.tags,
+                snapshot.scans,
+                snapshot.accuracy,
+                snapshot.combo,
+            );
+        }
     }
 }
 
