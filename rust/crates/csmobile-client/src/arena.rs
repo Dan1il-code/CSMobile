@@ -9,8 +9,8 @@ use bevy::{
 use csmobile_core::{SessionState, TrainingSession};
 
 use crate::ui::{
-    CombatFeedbackReadout, GameScreen, GameSettings, HudReadout, PulseFireControl,
-    ResultsReadout, SessionCommand, WeaponReadout,
+    CombatFeedbackReadout, GameScreen, GameSettings, HudReadout, PulseFireControl, ResultsReadout,
+    SessionCommand, WeaponReadout,
 };
 
 const ARENA_LIMIT: f32 = 11.6;
@@ -196,8 +196,7 @@ fn setup_arena(
             Name::new("Pulse emitter shell"),
             Mesh3d(emitter_shell.clone()),
             MeshMaterial3d(emitter_material.clone()),
-            Transform::from_xyz(0.36, -0.29, -0.63)
-                .with_rotation(Quat::from_rotation_x(-0.08)),
+            Transform::from_xyz(0.36, -0.29, -0.63).with_rotation(Quat::from_rotation_x(-0.08)),
         ));
         parent.spawn((
             Name::new("Pulse emitter energy rail"),
