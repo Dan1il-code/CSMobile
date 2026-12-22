@@ -90,7 +90,9 @@ impl TrainingSession {
         if rounds.is_empty() {
             return Err("a training session needs at least one round");
         }
-        if rounds.iter().any(|round| !round.duration_secs.is_finite() || round.duration_secs <= 0.0 || round.target_goal == 0) {
+        if rounds.iter().any(|round| {
+            !round.duration_secs.is_finite() || round.duration_secs <= 0.0 || round.target_goal == 0
+        }) {
             return Err("round duration and target goal must be positive");
         }
         if !intermission_secs.is_finite() || intermission_secs < 0.0 {
