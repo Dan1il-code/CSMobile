@@ -13,22 +13,26 @@ Python/Panda3D version remains untouched while the port is developed on
 
 ## Current migration milestone
 
-The Rust client now includes:
+The Rust client includes:
 
 - a styled main menu with training, settings and controls pages;
 - a training arena rendered behind the native UI;
 - a pause screen, resume flow and results screen;
-- session results showing score, scanned targets, scan count and accuracy;
+- session results showing score, targets hit, pulse attempts, and accuracy;
 - configurable mouse/touch look sensitivity;
 - first-person camera look using mouse movement, arrow keys or a right-side touch swipe;
 - smooth WASD movement with acceleration, braking and optional sprint;
 - a left-side virtual touch joystick;
-- on-screen Scan and Pause buttons;
-- 21 floating training targets for the three round goals;
+- a stylized first-person energy pulse projector attached to the camera;
+- glowing arcade pulse projectiles with target-hit detection and impact flashes;
+- an energy meter, manual recharge action, firing cooldown, and hit feedback;
+- mouse firing and on-screen PULSE / RECHARGE buttons;
+- 21 floating training drones for the three round goals;
 - a pure Rust round/session state machine with unit tests.
 
-The scanner is a non-combat training interaction. The prototype does not yet
-contain multiplayer, weapon systems, imported character assets, the original
+The pulse projector is a fictional, non-realistic arcade device. The targets
+are harmless training drones. This prototype does not contain realistic
+firearm simulation, multiplayer, imported character assets, the original
 intro video, persistent profiles, or Android packaging.
 
 ## Build on Windows
@@ -53,24 +57,31 @@ take significantly longer than later incremental builds.
 |---|---|
 | W / A / S / D | Move |
 | Mouse | Look around while the game has focus |
-| Arrow keys | Alternate camera look |
+| Left mouse button (hold) | Fire energy pulses |
+| R | Recharge the pulse emitter |
 | Left Shift | Move faster |
-| Space or E | Scan the training target at the reticle |
 | Escape | Pause or resume |
 | Touch: left half | Virtual movement stick |
 | Touch: right half | Swipe to look |
-| On-screen SCAN / PAUSE | Scan a target / pause the session |
+| On-screen PULSE | Fire one pulse |
+| On-screen RECHARGE | Recharge the emitter |
+| On-screen PAUSE | Pause the session |
 
-The mouse/touch look sensitivity can be changed in Settings. The game clamps
-the player to the arena boundary. Full collision against cover geometry is a
-later physics milestone.
+The energy meter has a finite charge and a short recharge cycle. Pulse shots
+travel as visible arcade projectiles and tag floating drones on contact.
+Tagged drones disappear and award score. Restarting a session restores all
+21 drones and resets the round state.
+
+The player is clamped to the arena boundary. Full collision against cover
+geometry is a later physics milestone.
 
 ## Validation
 
-GitHub Actions runs `cargo fmt --all -- --check` and `cargo test --workspace`
-on Windows for this migration branch. A successful CI run verifies compilation
-and the Rust tests, but it does not replace testing the actual window, touch
-controls, or Android build on a physical device.
+GitHub Actions runs `cargo fmt --all -- --check` and
+`cargo test --workspace` on Windows for this migration branch. A successful
+CI run verifies formatting, compilation and the Rust tests, but it does not
+replace testing the actual window, touch controls, or Android build on a
+physical device.
 
 ## Porting order
 
