@@ -6,13 +6,18 @@ use bevy::{
 use csmobile_core::{SessionState, TrainingSession};
 
 use crate::ui::{
-    GameScreen, GameSettings, HudReadout, ResultsReadout, ScanControl, SessionCommand,
+    CombatFeedbackReadout, GameScreen, GameSettings, HudReadout, PulseFireControl,
+    ResultsReadout, SessionCommand, WeaponReadout,
 };
 
-const SCAN_ALIGNMENT_THRESHOLD: f32 = 0.965_925_8;
-const SCAN_MAX_DISTANCE: f32 = 30.0;
 const ARENA_LIMIT: f32 = 11.6;
 const TOUCH_STICK_RADIUS: f32 = 88.0;
+const PULSE_ENERGY_COST: f32 = 8.0;
+const PULSE_FIRE_INTERVAL: f32 = 0.22;
+const PULSE_SPEED: f32 = 34.0;
+const PULSE_LIFETIME: f32 = 1.15;
+const PULSE_HIT_RADIUS: f32 = 0.56;
+const EMITTER_RECHARGE_TIME: f32 = 1.15;
 
 pub struct ArenaPlugin;
 
@@ -20,6 +25,8 @@ impl Plugin for ArenaPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ActiveSession>()
             .init_resource::<TouchControls>()
+            .init_resource::<PulseEmitter>()
+            .init_resource::<CombatFeedback>()
             .add_systems(Startup, setup_arena)
             .add_systems(
                 Update,
@@ -28,7 +35,9 @@ impl Plugin for ArenaPlugin {
                     collect_touch_controls,
                     look_player,
                     move_player,
-                    scan_targets,
+                    fire_pulses,
+                    move_pulses,
+                    animate_impacts,
                     tick_session,
                     update_hud,
                     animate_targets,
@@ -62,6 +71,17 @@ impl Default for PlayerMotion {
 struct ScanTarget;
 
 #[derive(Component)]
+struct PulseProjectile {
+    velocity: Vec3,
+    remaining: f32,
+}
+
+#[derive(Component)]
+struct PulseImpact {
+    remaining: f32,
+}
+
+#[derive(Component)]
 struct TargetMotion {
     base_y: f32,
     phase: f32,
@@ -73,6 +93,37 @@ struct TouchControls {
     movement: Vec2,
     /// Relative movement from the right-hand touch area.
     look_delta: Vec2,
+}
+
+#[derive(Resource)]
+struct PulseEmitter {
+    energy: f32,
+    fire_cooldown: f32,
+    recharge_remaining: f32,
+}
+
+impl Default for PulseEmitter {
+    fn default() -> Self {
+        Self {
+            energy: 100.0,
+            fire_cooldown: 0.0,
+            recharge_remaining: 0.0,
+        }
+    }
+}
+
+#[derive(Resource, Default)]
+struct CombatFeedback {
+    message: String,
+    remaining: f32,
+}
+
+#[derive(Resource)]
+struct PulseAssets {
+    projectile_mesh: Handle<Mesh>,
+    projectile_material: Handle<StandardMaterial>,
+    impact_mesh: Handle<Mesh>,
+    impact_material: Handle<StandardMaterial>,
 }
 
 #[derive(Resource)]
@@ -96,13 +147,84 @@ fn setup_arena(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     // The camera is shared by the menu backdrop and training scene.
-    commands.spawn((
-        Name::new("CSMobile first-person camera"),
-        PlayerCamera,
-        PlayerMotion::default(),
-        Camera3d::default(),
-        Transform::from_xyz(0.0, 1.7, 9.0),
-    ));
+    let camera = commands
+        .spawn((
+            Name::new("CSMobile first-person camera"),
+            PlayerCamera,
+            PlayerMotion::default(),
+            Camera3d::default(),
+            Transform::from_xyz(0.0, 1.7, 9.0),
+        ))
+        .id();
+
+    // A compact, stylized energy projector is attached to the camera. It is
+    // deliberately a fictional arcade device rather than a realistic firearm.
+    let emitter_shell = meshes.add(Cuboid::new(0.20, 0.15, 0.38));
+    let emitter_core = meshes.add(Cuboid::new(0.12, 0.055, 0.16));
+    let emitter_lens = meshes.add(Sphere::new(0.075).mesh().uv(16, 12));
+    let emitter_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.075, 0.12, 0.15),
+        metallic: 0.72,
+        perceptual_roughness: 0.3,
+        ..default()
+    });
+    let emitter_trim = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.08, 0.65, 0.62),
+        emissive: LinearRgba::rgb(0.04, 0.55, 0.5),
+        metallic: 0.35,
+        ..default()
+    });
+    let emitter_lens_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.12, 0.85, 0.95),
+        emissive: LinearRgba::rgb(0.1, 1.6, 2.0),
+        metallic: 0.1,
+        perceptual_roughness: 0.12,
+        ..default()
+    });
+
+    commands.entity(camera).with_children(|parent| {
+        parent.spawn((
+            Name::new("Pulse emitter shell"),
+            Mesh3d(emitter_shell.clone()),
+            MeshMaterial3d(emitter_material.clone()),
+            Transform::from_xyz(0.36, -0.29, -0.63)
+                .with_rotation(Quat::from_rotation_x(-0.08)),
+        ));
+        parent.spawn((
+            Name::new("Pulse emitter energy rail"),
+            Mesh3d(emitter_core.clone()),
+            MeshMaterial3d(emitter_trim.clone()),
+            Transform::from_xyz(0.36, -0.205, -0.63),
+        ));
+        parent.spawn((
+            Name::new("Pulse emitter lens"),
+            Mesh3d(emitter_lens.clone()),
+            MeshMaterial3d(emitter_lens_material.clone()),
+            Transform::from_xyz(0.36, -0.285, -0.84),
+        ));
+    });
+
+    let projectile_mesh = meshes.add(Sphere::new(0.105).mesh().uv(16, 12));
+    let projectile_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.08, 0.8, 1.0),
+        emissive: LinearRgba::rgb(0.2, 1.7, 2.4),
+        metallic: 0.05,
+        perceptual_roughness: 0.12,
+        ..default()
+    });
+    let impact_mesh = meshes.add(Sphere::new(0.18).mesh().uv(16, 12));
+    let impact_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.22, 0.95, 0.88),
+        emissive: LinearRgba::rgb(0.5, 2.0, 1.5),
+        alpha_mode: AlphaMode::Add,
+        ..default()
+    });
+    commands.insert_resource(PulseAssets {
+        projectile_mesh,
+        projectile_material,
+        impact_mesh,
+        impact_material,
+    });
 
     let floor = Color::srgb(0.105, 0.145, 0.165);
     let walls = Color::srgb(0.045, 0.085, 0.105);
