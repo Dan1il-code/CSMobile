@@ -2,7 +2,7 @@ use bevy::{
     picking::hover::Hovered,
     prelude::*,
     ui::Pressed,
-    ui_widgets::{observe, Activate, Button as UiButton},
+    ui_widgets::{Activate, Button as UiButton, observe},
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
@@ -773,10 +773,7 @@ fn secondary_button(label: &str) -> impl Bundle {
     )
 }
 
-fn sync_screen_visibility(
-    screen: Res<GameScreen>,
-    mut layers: Query<(&UiLayer, &mut Visibility)>,
-) {
+fn sync_screen_visibility(screen: Res<GameScreen>, mut layers: Query<(&UiLayer, &mut Visibility)>) {
     for (layer, mut visibility) in &mut layers {
         let visible = matches!(
             (*layer, *screen),
@@ -797,7 +794,12 @@ fn sync_screen_visibility(
 
 fn style_buttons(
     mut buttons: Query<
-        (&Hovered, Has<Pressed>, Has<PrimaryActionButton>, &mut BackgroundColor),
+        (
+            &Hovered,
+            Has<Pressed>,
+            Has<PrimaryActionButton>,
+            &mut BackgroundColor,
+        ),
         With<UiButton>,
     >,
 ) {
