@@ -55,6 +55,9 @@ enum UiLayer {
 pub struct HudReadout;
 
 #[derive(Component)]
+pub struct ResultsReadout;
+
+#[derive(Component)]
 struct SettingsLabel;
 
 #[derive(Component)]
@@ -699,7 +702,8 @@ fn spawn_results(commands: &mut Commands) {
                     TextColor(TEXT),
                 ),
                 (
-                    Text::new("Результаты тренировки доступны в игровом журнале."),
+                    Text::new("ИТОГИ ТРЕНИРОВКИ"),
+                    ResultsReadout,
                     TextFont {
                         font_size: FontSize::Px(16.0),
                         ..default()
