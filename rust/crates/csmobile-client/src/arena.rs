@@ -227,8 +227,8 @@ fn move_player(
 
         transform.translation += movement.normalize_or_zero() * (5.0 * dt);
 
-        let turn = if keyboard.pressed(KeyCode::ArrowRight) { 1.0 } else { 0.0 }
-            - if keyboard.pressed(KeyCode::ArrowLeft) { 1.0 } else { 0.0 };
+        let turn = (if keyboard.pressed(KeyCode::ArrowRight) { 1.0 } else { 0.0 })
+            - (if keyboard.pressed(KeyCode::ArrowLeft) { 1.0 } else { 0.0 });
         transform.rotate_y(turn * 1.8 * dt);
     }
 }
