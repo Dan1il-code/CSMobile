@@ -244,12 +244,7 @@ fn setup_arena(
             shadow_maps_enabled: true,
             ..default()
         },
-        Transform::from_rotation(Quat::from_euler(
-            EulerRot::XYZ,
-            -0.85,
-            -0.55,
-            0.0,
-        )),
+        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.85, -0.55, 0.0)),
     ));
 
     commands.insert_resource(GlobalAmbientLight {
@@ -274,10 +269,7 @@ fn spawn_box(
     ));
 }
 
-fn apply_session_command(
-    mut command: ResMut<SessionCommand>,
-    mut state: ResMut<ActiveSession>,
-) {
+fn apply_session_command(mut command: ResMut<SessionCommand>, mut state: ResMut<ActiveSession>) {
     if !command.start_requested {
         return;
     }
@@ -331,21 +323,34 @@ fn look_player(
     }
 
     let dt = time.delta_secs();
-    let arrow_x = (if keyboard.pressed(KeyCode::ArrowRight) { 1.0 } else { 0.0 })
-        - (if keyboard.pressed(KeyCode::ArrowLeft) { 1.0 } else { 0.0 });
-    let arrow_y = (if keyboard.pressed(KeyCode::ArrowDown) { 1.0 } else { 0.0 })
-        - (if keyboard.pressed(KeyCode::ArrowUp) { 1.0 } else { 0.0 });
+    let arrow_x = (if keyboard.pressed(KeyCode::ArrowRight) {
+        1.0
+    } else {
+        0.0
+    }) - (if keyboard.pressed(KeyCode::ArrowLeft) {
+        1.0
+    } else {
+        0.0
+    });
+    let arrow_y = (if keyboard.pressed(KeyCode::ArrowDown) {
+        1.0
+    } else {
+        0.0
+    }) - (if keyboard.pressed(KeyCode::ArrowUp) {
+        1.0
+    } else {
+        0.0
+    });
 
     let keyboard_look = Vec2::new(arrow_x, arrow_y) * (360.0 * dt);
     let look_delta = mouse_motion.delta + controls.look_delta + keyboard_look;
 
     for (mut transform, mut motion) in &mut players {
         motion.yaw -= look_delta.x * settings.look_sensitivity;
-        motion.pitch = (motion.pitch - look_delta.y * settings.look_sensitivity)
-            .clamp(-1.48, 1.48);
+        motion.pitch = (motion.pitch - look_delta.y * settings.look_sensitivity).clamp(-1.48, 1.48);
 
-        transform.rotation = Quat::from_rotation_y(motion.yaw)
-            * Quat::from_rotation_x(motion.pitch);
+        transform.rotation =
+            Quat::from_rotation_y(motion.yaw) * Quat::from_rotation_x(motion.pitch);
     }
 }
 
@@ -379,8 +384,7 @@ fn move_player(
     input += controls.movement;
     input = input.clamp_length_max(1.0);
 
-    let sprinting = keyboard.pressed(KeyCode::ShiftLeft)
-        || keyboard.pressed(KeyCode::ShiftRight);
+    let sprinting = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight);
     let max_speed = if sprinting { 7.2 } else { 5.0 };
 
     for (mut transform, mut motion) in &mut players {
@@ -468,10 +472,7 @@ fn tick_session(
     if snapshot.state != state.last_state {
         info!(
             "Session state: {:?} | round {}/{} | score {}",
-            snapshot.state,
-            snapshot.round_number,
-            snapshot.round_count,
-            snapshot.score
+            snapshot.state, snapshot.round_number, snapshot.round_count, snapshot.score
         );
         state.last_state = snapshot.state;
     }
