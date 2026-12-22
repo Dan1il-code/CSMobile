@@ -412,10 +412,13 @@ fn spawn_box(
 fn apply_session_command(
     mut command: ResMut<SessionCommand>,
     mut state: ResMut<ActiveSession>,
+    mut emitter: ResMut<PulseEmitter>,
+    mut feedback: ResMut<CombatFeedback>,
     mut commands: Commands,
     targets: Query<Entity, With<ScanTarget>>,
     target_assets: Res<TargetAssets>,
     pulses: Query<Entity, With<PulseProjectile>>,
+    impacts: Query<Entity, With<PulseImpact>>,
 ) {
     if !command.start_requested {
         return;
@@ -427,11 +430,19 @@ fn apply_session_command(
     for entity in &pulses {
         commands.entity(entity).despawn();
     }
+    for entity in &impacts {
+        commands.entity(entity).despawn();
+    }
     spawn_training_targets(&mut commands, &target_assets);
 
     state.session = TrainingSession::default();
     state.session.start();
     state.last_state = state.session.state();
+    emitter.energy = 100.0;
+    emitter.fire_cooldown = 0.0;
+    emitter.recharge_remaining = 0.0;
+    feedback.message.clear();
+    feedback.remaining = 0.0;
     command.start_requested = false;
     info!("CSMobile training session started.");
 }
@@ -662,6 +673,12 @@ fn move_pulses(
 
     let dt = time.delta_secs().min(0.05);
     let mut claimed_targets = std::collections::HashSet::new();
+    if state.session.state() != SessionState::Active {
+        for (entity, _, _) in &pulses {
+            commands.entity(entity).despawn();
+        }
+        return;
+    }
 
     for (pulse_entity, mut transform, mut pulse) in &mut pulses {
         let next_position = transform.translation + pulse.velocity * dt;
