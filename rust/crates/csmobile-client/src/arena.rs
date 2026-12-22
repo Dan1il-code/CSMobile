@@ -527,25 +527,60 @@ fn move_player(
     }
 }
 
-fn scan_targets(
+fn fire_pulses(
     screen: Res<GameScreen>,
+    time: Res<Time>,
+    mouse: Res<ButtonInput<MouseButton>>,
     keyboard: Res<ButtonInput<KeyCode>>,
-    mut scan_control: ResMut<ScanControl>,
+    mut fire_control: ResMut<PulseFireControl>,
+    mut emitter: ResMut<PulseEmitter>,
     players: Query<&Transform, With<PlayerCamera>>,
-    targets: Query<(Entity, &Transform), With<ScanTarget>>,
     mut commands: Commands,
+    assets: Res<PulseAssets>,
     mut state: ResMut<ActiveSession>,
+    mut feedback: ResMut<CombatFeedback>,
 ) {
+    let dt = time.delta_secs();
+    emitter.fire_cooldown = (emitter.fire_cooldown - dt).max(0.0);
+
+    if emitter.recharge_remaining > 0.0 {
+        emitter.recharge_remaining = (emitter.recharge_remaining - dt).max(0.0);
+        if emitter.recharge_remaining == 0.0 {
+            emitter.energy = 100.0;
+            feedback.message = "ИЗЛУЧАТЕЛЬ ГОТОВ".to_owned();
+            feedback.remaining = 1.0;
+        }
+    }
+
     if *screen != GameScreen::Playing {
-        scan_control.requested = false;
+        fire_control.requested = false;
         return;
     }
 
-    let touch_requested = std::mem::take(&mut scan_control.requested);
-    let requested = touch_requested
-        || keyboard.just_pressed(KeyCode::Space)
-        || keyboard.just_pressed(KeyCode::KeyE);
-    if !requested {
+    if keyboard.just_pressed(KeyCode::KeyR)
+        && emitter.recharge_remaining <= 0.0
+        && emitter.energy < 99.9
+    {
+        emitter.recharge_remaining = EMITTER_RECHARGE_TIME;
+        feedback.message = "ЗАРЯДКА ЭНЕРГИИ...".to_owned();
+        feedback.remaining = EMITTER_RECHARGE_TIME;
+        return;
+    }
+
+    let touch_requested = std::mem::take(&mut fire_control.requested);
+    let requested = mouse.pressed(MouseButton::Left) || touch_requested;
+
+    if !requested || emitter.fire_cooldown > 0.0 || emitter.recharge_remaining > 0.0 {
+        return;
+    }
+
+    if state.session.state() != SessionState::Active {
+        return;
+    }
+
+    if emitter.energy < PULSE_ENERGY_COST {
+        feedback.message = "НЕТ ЭНЕРГИИ — НАЖМИ R".to_owned();
+        feedback.remaining = 0.8;
         return;
     }
 
@@ -553,31 +588,98 @@ fn scan_targets(
         return;
     };
 
-    if !state.session.record_scan() {
+    let forward = (player.rotation * Vec3::NEG_Z).normalize_or_zero();
+    let right = (player.rotation * Vec3::X).normalize_or_zero();
+    let origin = player.translation + forward * 0.56 + right * 0.26 - Vec3::Y * 0.13;
+
+    emitter.energy = (emitter.energy - PULSE_ENERGY_COST).max(0.0);
+    emitter.fire_cooldown = PULSE_FIRE_INTERVAL;
+    state.session.record_scan();
+
+    commands.spawn((
+        Name::new("Arcade energy pulse"),
+        Mesh3d(assets.projectile_mesh.clone()),
+        MeshMaterial3d(assets.projectile_material.clone()),
+        Transform::from_translation(origin),
+        PulseProjectile {
+            velocity: forward * PULSE_SPEED,
+            remaining: PULSE_LIFETIME,
+        },
+    ));
+
+    feedback.message = "ИМПУЛЬС ВЫПУЩЕН".to_owned();
+    feedback.remaining = 0.35;
+}
+
+fn move_pulses(
+    screen: Res<GameScreen>,
+    time: Res<Time>,
+    mut commands: Commands,
+    mut pulses: Query<(Entity, &mut Transform, &mut PulseProjectile)>,
+    targets: Query<(Entity, &Transform), With<ScanTarget>>,
+    assets: Res<PulseAssets>,
+    mut state: ResMut<ActiveSession>,
+    mut feedback: ResMut<CombatFeedback>,
+) {
+    if *screen != GameScreen::Playing {
         return;
     }
 
-    let forward = (player.rotation * Vec3::NEG_Z).normalize_or_zero();
-    let nearest_target = targets
-        .iter()
-        .filter_map(|(entity, target)| {
-            let offset = target.translation - player.translation;
-            let distance = offset.length();
-            if distance <= f32::EPSILON || distance > SCAN_MAX_DISTANCE {
-                return None;
-            }
+    let dt = time.delta_secs().min(0.05);
+    let mut claimed_targets = std::collections::HashSet::new();
 
-            let alignment = forward.dot(offset / distance);
-            (alignment >= SCAN_ALIGNMENT_THRESHOLD).then_some((entity, distance))
-        })
-        .min_by(|left, right| left.1.total_cmp(&right.1));
+    for (pulse_entity, mut transform, mut pulse) in &mut pulses {
+        let next_position = transform.translation + pulse.velocity * dt;
+        pulse.remaining -= dt;
 
-    if let Some((entity, distance)) = nearest_target {
-        let points = state.session.record_tag();
-        commands.entity(entity).despawn();
-        info!("Training target scanned at {distance:.1} m. +{points} points.");
-    } else {
-        info!("Scan complete: no training target aligned with the reticle.");
+        let hit = targets
+            .iter()
+            .filter(|(entity, _)| !claimed_targets.contains(entity))
+            .filter_map(|(entity, target)| {
+                let distance = next_position.distance(target.translation);
+                (distance <= PULSE_HIT_RADIUS).then_some((entity, target.translation, distance))
+            })
+            .min_by(|left, right| left.2.total_cmp(&right.2));
+
+        if let Some((target_entity, target_position, _)) = hit {
+            claimed_targets.insert(target_entity);
+            let points = state.session.record_tag();
+
+            commands.entity(target_entity).despawn();
+            commands.entity(pulse_entity).despawn();
+            commands.spawn((
+                Name::new("Pulse impact flash"),
+                Mesh3d(assets.impact_mesh.clone()),
+                MeshMaterial3d(assets.impact_material.clone()),
+                Transform::from_translation(target_position),
+                PulseImpact { remaining: 0.22 },
+            ));
+
+            feedback.message = format!("ЦЕЛЬ ПОРАЖЕНА  +{points}");
+            feedback.remaining = 0.9;
+        } else if pulse.remaining <= 0.0 {
+            commands.entity(pulse_entity).despawn();
+            feedback.message = "ИМПУЛЬС НЕ ПОПАЛ".to_owned();
+            feedback.remaining = 0.45;
+        } else {
+            transform.translation = next_position;
+        }
+    }
+}
+
+fn animate_impacts(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut impacts: Query<(Entity, &mut Transform, &mut PulseImpact)>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut transform, mut impact) in &mut impacts {
+        impact.remaining -= dt;
+        let progress = (1.0 - impact.remaining.max(0.0) / 0.22).clamp(0.0, 1.0);
+        transform.scale = Vec3::splat(0.7 + progress * 2.2);
+        if impact.remaining <= 0.0 {
+            commands.entity(entity).despawn();
+        }
     }
 }
 
@@ -605,12 +707,18 @@ fn tick_session(
 }
 
 fn update_hud(
+    time: Res<Time>,
     screen: Res<GameScreen>,
     state: Res<ActiveSession>,
+    emitter: Res<PulseEmitter>,
+    mut feedback: ResMut<CombatFeedback>,
     mut hud: Query<&mut Text, With<HudReadout>>,
     mut results: Query<&mut Text, With<ResultsReadout>>,
+    mut weapon: Query<&mut Text, (With<WeaponReadout>, Without<HudReadout>)>,
+    mut combat: Query<&mut Text, (With<CombatFeedbackReadout>, Without<HudReadout>)>,
 ) {
     let snapshot = state.session.snapshot();
+    feedback.remaining = (feedback.remaining - time.delta_secs()).max(0.0);
 
     if *screen == GameScreen::Playing {
         let remaining = snapshot.time_left.ceil() as u32;
@@ -629,7 +737,7 @@ fn update_hud(
     } else if *screen == GameScreen::Results {
         for mut text in &mut results {
             text.0 = format!(
-                "РЕЗУЛЬТАТ: {}\nОЧКИ: {}\nЦЕЛИ: {}\nСКАНИРОВАНИЙ: {}\nТОЧНОСТЬ: {:.1}%\nЛУЧШЕЕ КОМБО: x{}",
+                "РЕЗУЛЬТАТ: {}\nОЧКИ: {}\nПОПАДАНИЯ: {}\nИМПУЛЬСЫ: {}\nТОЧНОСТЬ: {:.1}%\nКОМБО: x{}",
                 if snapshot.state == SessionState::Won {
                     "ТРЕНИРОВКА ПРОЙДЕНА"
                 } else {
@@ -642,6 +750,24 @@ fn update_hud(
                 snapshot.combo,
             );
         }
+    }
+
+    let energy_text = if emitter.recharge_remaining > 0.0 {
+        format!("ЗАРЯДКА {:.1} С", emitter.recharge_remaining)
+    } else {
+        format!("ЭНЕРГИЯ {:.0}%  •  R — ЗАРЯДИТЬ", emitter.energy)
+    };
+    for mut text in &mut weapon {
+        text.0.clone_from(&energy_text);
+    }
+
+    let feedback_text = if feedback.remaining > 0.0 {
+        feedback.message.clone()
+    } else {
+        "НАВЕДИСЬ НА ДРОН И НАЖМИ PULSE".to_owned()
+    };
+    for mut text in &mut combat {
+        text.0.clone_from(&feedback_text);
     }
 }
 
