@@ -1,28 +1,35 @@
 # CSMobile Rust migration
 
-This folder is the new native Rust implementation. The existing Python/Panda3D
-version remains untouched while the port is developed on the
-`ai/chatgpt/rust-port` branch.
+This folder contains the new native Rust implementation. The existing
+Python/Panda3D version remains untouched while the port is developed on
+`ai/chatgpt/rust-port`.
 
 ## Technology
 
 - Rust workspace (edition 2024)
 - Bevy 0.20.1 for the native 3D client
 - `csmobile-core` for platform-independent gameplay/session rules
+- Bevy UI widgets for the native menu, pause screen, settings and HUD
 
 ## Current migration milestone
 
-The first milestone contains:
+The Rust client now includes:
 
-- a Bevy desktop client with a procedural 3D training arena;
-- first-person movement using WASD and left/right arrow keys;
-- a scan action on Space that checks alignment with floating training targets;
+- a styled main menu with training, settings and controls pages;
+- a training arena rendered behind the native UI;
+- a pause screen, resume flow and results screen;
+- session results showing score, scanned targets, scan count and accuracy;
+- configurable mouse/touch look sensitivity;
+- first-person camera look using mouse movement, arrow keys or a right-side touch swipe;
+- smooth WASD movement with acceleration, braking and optional sprint;
+- a left-side virtual touch joystick;
+- on-screen Scan and Pause buttons;
+- 21 floating training targets for the three round goals;
 - a pure Rust round/session state machine with unit tests.
 
-This is a migration foundation, not a feature-complete replacement yet. The
-intro video, logo, imported character/drone assets, settings/profile UI,
-touch controls, Android packaging, and the remaining DTGE systems still need
-to be ported and verified.
+The scanner is a non-combat training interaction. The prototype does not yet
+contain multiplayer, weapon systems, imported character assets, the original
+intro video, persistent profiles, or Android packaging.
 
 ## Build on Windows
 
@@ -33,7 +40,7 @@ From the repository root:
 ```powershell
 cd rust
 cargo fmt --all
-cargo test -p csmobile-core
+cargo test --workspace
 cargo run -p csmobile-client
 ```
 
@@ -45,20 +52,34 @@ take significantly longer than later incremental builds.
 | Input | Action |
 |---|---|
 | W / A / S / D | Move |
-| Left / Right arrows | Turn |
-| Space | Scan the target under the center of the view |
+| Mouse | Look around while the game has focus |
+| Arrow keys | Alternate camera look |
+| Left Shift | Move faster |
+| Space or E | Scan the training target at the reticle |
+| Escape | Pause or resume |
+| Touch: left half | Virtual movement stick |
+| Touch: right half | Swipe to look |
+| On-screen SCAN / PAUSE | Scan a target / pause the session |
 
-The scanner is a fictional, non-combat training mechanic. Scan results and
-session progress are currently written to the application log.
+The mouse/touch look sensitivity can be changed in Settings. The game clamps
+the player to the arena boundary. Full collision against cover geometry is a
+later physics milestone.
+
+## Validation
+
+GitHub Actions runs `cargo fmt --all -- --check` and `cargo test --workspace`
+on Windows for this migration branch. A successful CI run verifies compilation
+and the Rust tests, but it does not replace testing the actual window, touch
+controls, or Android build on a physical device.
 
 ## Porting order
 
-1. Keep session, profile, settings, and other domain rules independent of the renderer.
-2. Port the DTGE application lifecycle, clock, scene registry, and asset manager.
-3. Rebuild the main menu and HUD in native Bevy UI.
-4. Port the character, arena, and drone assets to glTF and load them through Bevy.
-5. Add touch input and the Android application wrapper; validate on a physical device.
-6. Retire the Python/Panda3D entry point only after feature parity and build checks.
+1. Port the DTGE application lifecycle, clock, scene registry, and asset manager.
+2. Port character and arena assets to glTF and load them through Bevy.
+3. Add profiles and settings persistence.
+4. Add an Android application wrapper and validate touch input on a physical device.
+5. Port the intro video and logo pipeline.
+6. Retire the Python/Panda3D entry point only after desktop and Android feature parity.
 
 Do not delete or overwrite the legacy implementation until the Rust client has
 passed its desktop and Android smoke tests.
