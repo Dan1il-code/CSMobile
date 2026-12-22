@@ -1,0 +1,8 @@
+[package]
+name = "csmobile-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Platform-independent gameplay rules for CSMobile"
+
+[dependencies]
