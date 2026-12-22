@@ -90,11 +90,7 @@ impl TrainingSession {
         if rounds.is_empty() {
             return Err("a training session needs at least one round");
         }
-        if rounds.iter().any(|round| {
-            !round.duration_secs.is_finite()
-                || round.duration_secs <= 0.0
-                || round.target_goal == 0
-        }) {
+        if rounds.iter().any(|round| !round.duration_secs.is_finite() || round.duration_secs <= 0.0 || round.target_goal == 0) {
             return Err("round duration and target goal must be positive");
         }
         if !intermission_secs.is_finite() || intermission_secs < 0.0 {
@@ -193,8 +189,7 @@ impl TrainingSession {
                 }
             }
             SessionState::Intermission => {
-                self.intermission_remaining =
-                    (self.intermission_remaining - dt).max(0.0);
+                self.intermission_remaining = (self.intermission_remaining - dt).max(0.0);
                 if self.intermission_remaining <= 0.0 {
                     self.round_index += 1;
                     self.tags_in_round = 0;
@@ -252,12 +247,7 @@ mod tests {
 
     #[test]
     fn combo_awards_increasing_points() {
-        let mut session = TrainingSession::new(
-            vec![RoundSpec::new(30.0, 5)],
-            0.0,
-            2.0,
-        )
-        .unwrap();
+        let mut session = TrainingSession::new(vec![RoundSpec::new(30.0, 5)], 0.0, 2.0).unwrap();
         session.start();
 
         assert_eq!(session.record_tag(), 100);
@@ -290,8 +280,7 @@ mod tests {
 
     #[test]
     fn timer_expiration_fails_the_session() {
-        let mut session =
-            TrainingSession::new(vec![RoundSpec::new(0.1, 1)], 0.0, 2.0).unwrap();
+        let mut session = TrainingSession::new(vec![RoundSpec::new(0.1, 1)], 0.0, 2.0).unwrap();
         session.start();
 
         let snapshot = session.update(1.0);
@@ -301,8 +290,7 @@ mod tests {
 
     #[test]
     fn final_round_completion_wins_the_session() {
-        let mut session =
-            TrainingSession::new(vec![RoundSpec::new(10.0, 1)], 0.0, 2.0).unwrap();
+        let mut session = TrainingSession::new(vec![RoundSpec::new(10.0, 1)], 0.0, 2.0).unwrap();
         session.start();
 
         assert_eq!(session.record_tag(), 100);
@@ -312,8 +300,6 @@ mod tests {
     #[test]
     fn rejects_invalid_round_configuration() {
         assert!(TrainingSession::new(vec![], 0.0, 1.0).is_err());
-        assert!(
-            TrainingSession::new(vec![RoundSpec::new(0.0, 1)], 0.0, 1.0).is_err()
-        );
+        assert!(TrainingSession::new(vec![RoundSpec::new(0.0, 1)], 0.0, 1.0).is_err());
     }
 }
