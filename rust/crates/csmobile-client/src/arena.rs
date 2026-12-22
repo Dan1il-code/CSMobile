@@ -662,7 +662,10 @@ fn move_pulses(
     time: Res<Time>,
     mut commands: Commands,
     mut pulses: Query<(Entity, &mut Transform, &mut PulseProjectile)>,
-    targets: Query<(Entity, &Transform), With<ScanTarget>>,
+    targets: Query<
+        (Entity, &Transform),
+        (With<ScanTarget>, Without<PulseProjectile>),
+    >,
     assets: Res<PulseAssets>,
     mut state: ResMut<ActiveSession>,
     mut feedback: ResMut<CombatFeedback>,
@@ -773,10 +776,46 @@ fn update_hud(
     state: Res<ActiveSession>,
     emitter: Res<PulseEmitter>,
     mut feedback: ResMut<CombatFeedback>,
-    mut hud: Query<&mut Text, With<HudReadout>>,
-    mut results: Query<&mut Text, With<ResultsReadout>>,
-    mut weapon: Query<&mut Text, (With<WeaponReadout>, Without<HudReadout>)>,
-    mut combat: Query<&mut Text, (With<CombatFeedbackReadout>, Without<HudReadout>)>,
+    mut hud: Query<
+        &mut Text,
+        (
+            With<HudReadout>,
+            Without<ResultsReadout>,
+            Without<WeaponReadout>,
+            Without<CombatFeedbackReadout>,
+            Without<SettingsLabel>,
+        ),
+    >,
+    mut results: Query<
+        &mut Text,
+        (
+            With<ResultsReadout>,
+            Without<HudReadout>,
+            Without<WeaponReadout>,
+            Without<CombatFeedbackReadout>,
+            Without<SettingsLabel>,
+        ),
+    >,
+    mut weapon: Query<
+        &mut Text,
+        (
+            With<WeaponReadout>,
+            Without<HudReadout>,
+            Without<ResultsReadout>,
+            Without<CombatFeedbackReadout>,
+            Without<SettingsLabel>,
+        ),
+    >,
+    mut combat: Query<
+        &mut Text,
+        (
+            With<CombatFeedbackReadout>,
+            Without<HudReadout>,
+            Without<ResultsReadout>,
+            Without<WeaponReadout>,
+            Without<SettingsLabel>,
+        ),
+    >,
 ) {
     let snapshot = state.session.snapshot();
     feedback.remaining = (feedback.remaining - time.delta_secs()).max(0.0);
