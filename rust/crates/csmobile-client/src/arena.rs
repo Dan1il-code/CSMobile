@@ -585,10 +585,12 @@ fn fire_pulses(
 
     if *screen != GameScreen::Playing {
         fire_control.requested = false;
+        fire_control.recharge_requested = false;
         return;
     }
 
-    if keyboard.just_pressed(KeyCode::KeyR)
+    let recharge_requested = std::mem::take(&mut fire_control.recharge_requested);
+    if (keyboard.just_pressed(KeyCode::KeyR) || recharge_requested)
         && emitter.recharge_remaining <= 0.0
         && emitter.energy < 99.9
     {
@@ -663,11 +665,20 @@ fn move_pulses(
         let next_position = transform.translation + pulse.velocity * dt;
         pulse.remaining -= dt;
 
+        let segment = next_position - transform.translation;
+        let segment_length_sq = segment.length_squared();
         let hit = targets
             .iter()
             .filter(|(entity, _)| !claimed_targets.contains(entity))
             .filter_map(|(entity, target)| {
-                let distance = next_position.distance(target.translation);
+                let along = if segment_length_sq > f32::EPSILON {
+                    ((target.translation - transform.translation).dot(segment) / segment_length_sq)
+                        .clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let closest = transform.translation + segment * along;
+                let distance = closest.distance(target.translation);
                 (distance <= PULSE_HIT_RADIUS).then_some((entity, target.translation, distance))
             })
             .min_by(|left, right| left.2.total_cmp(&right.2));
